@@ -110,7 +110,7 @@ public class HardwareAccelerationHealthCheck(
                     break;
                 case NextHardwareStatus.SoftwareEncode:
                     softwareEncode.Add(
-                        $"{profile.Name}: {accel} can't encode {NextHardware.ToProbeName(target.Format)} {target.BitDepth}-bit");
+                        $"{profile.Name}: {accel} can't encode {NextHardware.ToProbeName(target.Format)} {target.BitDepth}-bit{error}");
                     break;
             }
         }

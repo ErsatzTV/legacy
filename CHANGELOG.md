@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
+### Changed
+- NVIDIA: encode H.264 10-bit in software
+  - NVENC H.264 10-bit (Blackwell only) would raise the minimum NVIDIA driver to 570
+
+### Fixed
+- NVIDIA: fix NVENC not being detected with drivers older than 550 (e.g. R535 GRID/vGPU)
+  - NVENC now requires driver 530.41 or newer (531.61 on Windows)
+  - The hardware acceleration health check now says why NVENC can't be used
 
 ## [26.14.0] - 2026-11-25
 ### Changed

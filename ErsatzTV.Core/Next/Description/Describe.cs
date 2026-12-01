@@ -258,7 +258,7 @@ namespace ErsatzTV.Core.Next.Description
         public List<EncodeSupport> Encode { get; set; }
 
         /// <summary>
-        /// Why the accel isn't available, or `null`.
+        /// Why the accel (or its encoder) isn't available, or `null`.
         /// </summary>
         [JsonPropertyName("error")]
         public string? Error { get; set; }
