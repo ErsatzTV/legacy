@@ -122,4 +122,33 @@ public class HardwareAccelerationHealthCheckTests
         problems.Software.ShouldBeEmpty();
         problems.SoftwareEncode.ShouldBe(["mpeg2: Vaapi can't encode mpeg2video 8-bit"]);
     }
+
+    [Test]
+    public void Encoder_Probe_Error_Is_Shown_With_Software_Encode()
+    {
+        RuntimeCapability probe = Describe.FromJson(
+            """
+            {
+              "describe_version": 1,
+              "runtime_capability": {
+                "ffmpeg": { "path": "ffmpeg", "version": "n8.1.2", "hwaccels": ["cuda"] },
+                "accels": [
+                  { "accel": "cuda", "configured": false, "status": "available", "error": "driver supports NVENC API 12.0, but 12.1 is required; NVIDIA driver 530.41.03 or newer is needed", "device": null, "driver": null,
+                    "decode": [{ "format": "h264", "pixel_formats": ["yuv420p"] }],
+                    "encode": [] }
+                ]
+              }
+            }
+            """).RuntimeCapability!;
+
+        HardwareAccelerationProblems problems = HardwareAccelerationHealthCheck.Evaluate(
+            [Channel(Profile("nvenc", HardwareAccelerationKind.Nvenc))],
+            probe);
+
+        problems.Software.ShouldBeEmpty();
+        problems.SoftwareEncode.ShouldBe(
+        [
+            "nvenc: Nvenc can't encode h264 8-bit (driver supports NVENC API 12.0, but 12.1 is required; NVIDIA driver 530.41.03 or newer is needed)"
+        ]);
+    }
 }
