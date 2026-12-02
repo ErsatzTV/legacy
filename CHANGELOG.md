@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - NVIDIA: fix NVENC not being detected with drivers older than 550 (e.g. R535 GRID/vGPU)
   - NVENC now requires driver 530.41 or newer (531.61 on Windows)
   - The hardware acceleration health check now says why NVENC can't be used
+- AMF: fix OpenCL crash when under memory pressure
+  - `vpp_amf` will no longer use OpenCL when a DX11 device is available
 
 ## [26.14.0] - 2026-11-25
 ### Changed
