@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - The hardware acceleration health check now says why NVENC can't be used
 - AMF: fix OpenCL crash when under memory pressure
   - `vpp_amf` will no longer use OpenCL when a DX11 device is available
+- Fix XMLTV refresh failing when programme metadata contains invalid characters
 
 ## [26.14.0] - 2026-11-25
 ### Changed

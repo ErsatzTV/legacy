@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
+using System.Text;
 using System.Xml;
 using ErsatzTV.Application.Configuration;
 using ErsatzTV.Core;
@@ -620,9 +621,35 @@ public class RefreshChannelDataHandler : IRequestHandler<RefreshChannelData>
 
         foreach (string templateOutput in maybeTemplateOutput)
         {
-            MarkupMinificationResult minified = minifier.Minify(templateOutput);
+            MarkupMinificationResult minified = minifier.Minify(RemoveInvalidXmlCharacters(templateOutput));
             await xml.WriteRawAsync(minified.MinifiedContent);
         }
+    }
+
+    private static string RemoveInvalidXmlCharacters(string text)
+    {
+        StringBuilder sanitized = null;
+        var segmentStart = 0;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (XmlConvert.IsXmlChar(text[i]))
+            {
+                continue;
+            }
+
+            if (i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]))
+            {
+                i++;
+                continue;
+            }
+
+            sanitized ??= new StringBuilder(text.Length);
+            sanitized.Append(text, segmentStart, i - segmentStart);
+            segmentStart = i + 1;
+        }
+
+        return sanitized?.Append(text, segmentStart, text.Length - segmentStart).ToString() ?? text;
     }
 
     private static async Task<Option<string>> ProcessMovieTemplate(
