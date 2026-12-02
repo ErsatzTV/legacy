@@ -1,5 +1,5 @@
 # keep equal to .github/ffmpeg.json (.github/scripts/ffmpeg-pin.sh check)
-ARG FFMPEG_IMAGE=ghcr.io/ersatztv/ersatztv-ffmpeg:8.1.2-11@sha256:68fb1b65f24fddbfd66c61066727633a6c02f957d532e0861b0324adbb30a85c
+ARG FFMPEG_IMAGE=ghcr.io/ersatztv/ersatztv-ffmpeg-develop:8.1.2-ee51ee20-develop@sha256:5410351ab40bfa46783d3354aec55e1ddb40efe35eebf67a66614e13f3888d5c
 
 FROM ${FFMPEG_IMAGE}
 RUN apt-get update && apt-get install -y ca-certificates gnupg mkvtoolnix && \
