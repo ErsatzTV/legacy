@@ -40,6 +40,12 @@ public class FFmpegProfileEditViewModelValidator : AbstractValidator<FFmpegProfi
         FFmpegProfileVideoFormat.Hevc
     ];
 
+    private static readonly List<FFmpegProfileVideoFormat> VulkanFormats =
+    [
+        FFmpegProfileVideoFormat.H264,
+        FFmpegProfileVideoFormat.Hevc
+    ];
+
     private static readonly List<FFmpegProfileVideoFormat> V4l2m2mFormats =
     [
         FFmpegProfileVideoFormat.H264,
@@ -102,6 +108,14 @@ public class FFmpegProfileEditViewModelValidator : AbstractValidator<FFmpegProfi
             {
                 RuleFor(x => x.VideoFormat).Must(c => AmfFormats.Contains(c))
                     .WithMessage("Amf supports formats (h264, hevc)");
+            });
+
+        When(
+            x => x.HardwareAcceleration == HardwareAccelerationKind.Vulkan,
+            () =>
+            {
+                RuleFor(x => x.VideoFormat).Must(c => VulkanFormats.Contains(c))
+                    .WithMessage("Vulkan supports formats (h264, hevc)");
             });
 
         When(

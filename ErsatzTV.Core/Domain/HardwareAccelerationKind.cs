@@ -12,5 +12,6 @@ public enum HardwareAccelerationKind
     VideoToolbox = 4,
     Amf = 5,
     V4l2m2m = 6,
-    Rkmpp = 7
+    Rkmpp = 7,
+    Vulkan = 8
 }

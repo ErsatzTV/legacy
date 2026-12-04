@@ -47,6 +47,7 @@ public static class NextHardware
             HardwareAccelerationKind.Rkmpp => AccelEnum.Rkmpp,
             HardwareAccelerationKind.Vaapi => AccelEnum.Vaapi,
             HardwareAccelerationKind.VideoToolbox => AccelEnum.Videotoolbox,
+            HardwareAccelerationKind.Vulkan => AccelEnum.Vulkan,
             _ => null
         };
 
@@ -160,9 +161,15 @@ public static class NextHardware
                 return none with { Status = NextHardwareStatus.NotOnPlatform };
             }
 
-            Option<AccelRuntime> maybeEntry = accel is AccelEnum.Vaapi
-                ? sameAccel.Find(a => a.Device == ProbeVaapiDevice(target) && a.Driver == ProbeVaapiDriver(target))
-                : sameAccel.HeadOrNone();
+            Option<AccelRuntime> maybeEntry = accel switch
+            {
+                AccelEnum.Vaapi => sameAccel.Find(a =>
+                    a.Device == ProbeVaapiDevice(target) && a.Driver == ProbeVaapiDriver(target)),
+                // one entry per GPU; without vulkan_device next picks the one with the most video support
+                AccelEnum.Vulkan => sameAccel.Find(a => a.Status == AccelStatus.Available && EncodesInHardware(a, target))
+                    || sameAccel.HeadOrNone(),
+                _ => sameAccel.HeadOrNone()
+            };
 
             List<AccelRuntime> working = sameAccel
                 .Filter(a => maybeEntry.ForAll(e => !ReferenceEquals(a, e)))

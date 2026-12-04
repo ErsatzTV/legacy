@@ -81,15 +81,17 @@ namespace ErsatzTV.Core.Next.Config
     public partial class Cache
     {
         /// <summary>
-        /// Folder for cached files, e.g. still images scaled to their overlay size. Channels can
-        /// share it. Each kind of file has its own subfolder, e.g. `still-images`; only files there
-        /// are deleted. Unset uses `ersatztv-next` in the system temp folder.
+        /// Folder for cached files, e.g. still images scaled to their overlay size and compiled
+        /// libplacebo shaders. Channels can share it. Each kind of file has its own subfolder
+        /// (`still-images`, `libplacebo`); only files there are deleted. Unset uses `ersatztv-next`
+        /// in the system temp folder.
         /// </summary>
         [JsonPropertyName("folder")]
         public string? Folder { get; set; }
 
         /// <summary>
-        /// Days a cached file can go unused before it is deleted. Default 30.
+        /// Days a cached file can go unused before it is deleted. Default 30. For compiled shaders,
+        /// days since they were written.
         /// </summary>
         [JsonPropertyName("max_unused_days")]
         public long? MaxUnusedDays { get; set; }
@@ -428,6 +430,14 @@ namespace ErsatzTV.Core.Next.Config
         public VaapiLowPower? VaapiLowPower { get; set; }
 
         /// <summary>
+        /// Vulkan device for the `vulkan` accel: an index (e.g. `1`) or part of the device name
+        /// (e.g. `WX 3200`, case-sensitive). `ersatztv-channel describe --probe` lists the devices.
+        /// Unset or empty picks the discrete GPU with the most video support.
+        /// </summary>
+        [JsonPropertyName("vulkan_device")]
+        public string? VulkanDevice { get; set; }
+
+        /// <summary>
         /// Width in pixels. Applies only when `height` is also set; otherwise the source size is
         /// kept.
         /// The fallback uses 1920 when unset.
@@ -455,6 +465,13 @@ namespace ErsatzTV.Core.Next.Config
         /// </summary>
         [JsonPropertyName("bwdif_cuda")]
         public BwdifCudaClass? BwdifCuda { get; set; }
+
+        /// <summary>
+        /// Options for the [`bwdif_vulkan`](https://ffmpeg.org/ffmpeg-filters.html#bwdif_005fvulkan)
+        /// filter, used for Vulkan deinterlacing.
+        /// </summary>
+        [JsonPropertyName("bwdif_vulkan")]
+        public BwdifVulkanClass? BwdifVulkan { get; set; }
 
         /// <summary>
         /// Options for the `deinterlace_qsv` filter, used for QSV deinterlacing. Run
@@ -539,6 +556,16 @@ namespace ErsatzTV.Core.Next.Config
     {
         /// <summary>
         /// Value for the `bwdif_cuda` `mode` option. Allowed characters: a-z, 0-9, `_`, `.`, `+`,
+        /// `-`.
+        /// </summary>
+        [JsonPropertyName("mode")]
+        public string? Mode { get; set; }
+    }
+
+    public partial class BwdifVulkanClass
+    {
+        /// <summary>
+        /// Value for the `bwdif_vulkan` `mode` option. Allowed characters: a-z, 0-9, `_`, `.`, `+`,
         /// `-`.
         /// </summary>
         [JsonPropertyName("mode")]

@@ -69,6 +69,11 @@ public class
             result.Add(HardwareAccelerationKind.Amf);
         }
 
+        if (ffmpegCapabilities.HasHardwareAcceleration(HardwareAccelerationMode.Vulkan))
+        {
+            result.Add(HardwareAccelerationKind.Vulkan);
+        }
+
         // TODO: fix and enable V4L2 M2M
         // if (ffmpegCapabilities.HasHardwareAcceleration(HardwareAccelerationMode.V4l2m2m))
         // {
