@@ -65,6 +65,7 @@ public class ScheduleIntegrationTests
                 o =>
                 {
                     o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                    o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                     o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
                 }),
             ServiceLifetime.Scoped,
@@ -75,6 +76,7 @@ public class ScheduleIntegrationTests
             o =>
             {
                 o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                 o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
             }));
 
@@ -215,6 +217,7 @@ public class ScheduleIntegrationTests
                 o =>
                 {
                     o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                    o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                     o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
                 }),
             ServiceLifetime.Scoped,
@@ -225,6 +228,7 @@ public class ScheduleIntegrationTests
             o =>
             {
                 o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                 o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
             }));
 

@@ -22,7 +22,9 @@ namespace ErsatzTV.Controllers;
 [ApiExplorerSettings(IgnoreApi = true)]
 public class ArtworkController(
     IMediator mediator,
+#if !DEBUG_NO_SYNC
     IHttpClientFactory httpClientFactory,
+#endif
     IChannelLogoGenerator channelLogoGenerator)
     : ControllerBase
 {
