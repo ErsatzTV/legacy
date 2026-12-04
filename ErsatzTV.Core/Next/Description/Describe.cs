@@ -236,9 +236,9 @@ namespace ErsatzTV.Core.Next.Description
         public List<DecodeSupport> Decode { get; set; }
 
         /// <summary>
-        /// The device probed: the VAAPI render node, or the AMF adapter (`&lt;index&gt;: &lt;description&gt;`,
-        /// or
-        /// the configured index when the probe failed). `null` for other accels.
+        /// The device probed: the VAAPI render node, the AMF adapter (`&lt;index&gt;: &lt;description&gt;`, or
+        /// the configured index when the probe failed), or the Vulkan device (`&lt;index&gt;: &lt;name&gt;`, or
+        /// the configured value when the probe failed). `null` for other accels.
         /// </summary>
         [JsonPropertyName("device")]
         public string? Device { get; set; }

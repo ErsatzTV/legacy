@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
+### Added
+- Add Vulkan hardware acceleration
+  - Scaling, padding, deinterlacing, tonemapping and overlays all run on the GPU
+
 ### Changed
 - NVIDIA: encode H.264 10-bit in software
   - NVENC H.264 10-bit (Blackwell only) would raise the minimum NVIDIA driver to 570

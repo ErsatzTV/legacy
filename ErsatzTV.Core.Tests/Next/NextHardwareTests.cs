@@ -58,6 +58,21 @@ public class NextHardwareTests
         }
         """;
 
+    private const string TwoVulkanGpusProbe =
+        """
+        {
+          "ffmpeg": { "path": "ffmpeg", "version": "n8.1.2", "hwaccels": ["vulkan"] },
+          "accels": [
+            { "accel": "vulkan", "configured": false, "status": "available", "error": null, "device": "0: Intel(R) UHD Graphics 630", "driver": null,
+              "decode": [{ "format": "h264", "pixel_formats": ["yuv420p"] }],
+              "encode": [{ "format": "h264", "bit_depths": [8] }] },
+            { "accel": "vulkan", "configured": false, "status": "available", "error": null, "device": "1: NVIDIA GeForce RTX 4070 SUPER", "driver": null,
+              "decode": [{ "format": "h264", "pixel_formats": ["yuv420p"] }, { "format": "hevc", "pixel_formats": ["yuv420p", "yuv420p10le"] }],
+              "encode": [{ "format": "h264", "bit_depths": [8] }, { "format": "hevc", "bit_depths": [8, 10] }] }
+          ]
+        }
+        """;
+
     private static Option<RuntimeCapability> Parse(string runtimeCapability) =>
         Optional(Describe.FromJson($$"""{ "describe_version": 1, "runtime_capability": {{runtimeCapability}} }""")
             .RuntimeCapability);
@@ -188,6 +203,31 @@ public class NextHardwareTests
         Check(Target(HardwareAccelerationKind.Vaapi), HungVaapiProbe).Status.ShouldBe(NextHardwareStatus.Unavailable);
         Check(Target(HardwareAccelerationKind.Vaapi, driver: VaapiDriver.iHD), HungVaapiProbe)
             .Status.ShouldBe(NextHardwareStatus.Unavailable);
+    }
+
+    [Test]
+    public void Vulkan_Encodes_In_Hardware()
+    {
+        Check(Target(HardwareAccelerationKind.Vulkan, format: FFmpegProfileVideoFormat.Hevc, bitDepth: FFmpegProfileBitDepth.TenBit))
+            .Status.ShouldBe(NextHardwareStatus.Hardware);
+    }
+
+    [Test]
+    public void Vulkan_Checks_A_Gpu_That_Encodes_The_Format()
+    {
+        NextHardwareCheck check = Check(
+            Target(HardwareAccelerationKind.Vulkan, format: FFmpegProfileVideoFormat.Hevc),
+            TwoVulkanGpusProbe);
+
+        check.Status.ShouldBe(NextHardwareStatus.Hardware);
+        check.Entry.Map(e => e.Device).ShouldBe(Some("1: NVIDIA GeForce RTX 4070 SUPER"));
+    }
+
+    [Test]
+    public void Vulkan_Without_Hardware_Encode_Is_Software_Encode()
+    {
+        Check(Target(HardwareAccelerationKind.Vulkan, format: FFmpegProfileVideoFormat.Mpeg2Video), TwoVulkanGpusProbe)
+            .Status.ShouldBe(NextHardwareStatus.SoftwareEncode);
     }
 
     [Test]
