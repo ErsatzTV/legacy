@@ -393,6 +393,7 @@ public class Startup
                         o =>
                         {
                             o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                            o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                             o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
                         });
                 }
@@ -407,6 +408,7 @@ public class Startup
                         o =>
                         {
                             o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                            o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                             o.MigrationsAssembly("ErsatzTV.Infrastructure.MySql");
                         }
                     );
@@ -424,6 +426,7 @@ public class Startup
                     o =>
                     {
                         o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                        o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                         o.MigrationsAssembly("ErsatzTV.Infrastructure.Sqlite");
                     });
             }
@@ -436,6 +439,7 @@ public class Startup
                     o =>
                     {
                         o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                        o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                         o.MigrationsAssembly("ErsatzTV.Infrastructure.MySql");
                     }
                 );
