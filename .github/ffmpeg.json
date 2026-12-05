@@ -1,6 +1,5 @@
 {
-  "tag": "8.1.2-4f994492-develop",
-  "digest": "sha256:b16ed610e4eb06d5e9eafd2895cd1ad4f0817c74d2592df23751de735c3b2205",
-  "sha256sums": "7f7d5ce0fd20df543ce6208b4edf59ec1ba0ca0494ebe4e968e36035405dfd26",
-  "last_release": "8.1.2-11"
+  "tag": "8.1.2-12",
+  "digest": "sha256:1a8c057335d8ad3eae409898767312b3b0d29aef70208492242498fbd4c81e98",
+  "sha256sums": "4610b8b1d442b24f0a77a886cd2be1d4d1ffb6b36b05e1d683fa37bf5d8c24a0"
 }

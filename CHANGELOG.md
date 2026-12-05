@@ -7,8 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Add Vulkan hardware acceleration
   - Scaling, padding, deinterlacing, tonemapping and overlays all run on the GPU
+  - Recommended for NVIDIA, and for AMD on Linux; AMD on Windows does not work yet
 
 ### Changed
+- Use ErsatzTV-ffmpeg `8.1.2-12` in docker images, Windows packages and macOS packages
+  - Use Mesa `26.2.7` Vulkan drivers in Docker
 - NVIDIA: encode H.264 10-bit in software
   - NVENC H.264 10-bit (Blackwell only) would raise the minimum NVIDIA driver to 570
 
@@ -16,8 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - NVIDIA: fix NVENC not being detected with drivers older than 550 (e.g. R535 GRID/vGPU)
   - NVENC now requires driver 530.41 or newer (531.61 on Windows)
   - The hardware acceleration health check now says why NVENC can't be used
-- AMF: fix OpenCL crash when under memory pressure
-  - `vpp_amf` will no longer use OpenCL when a DX11 device is available
+- AMF: fix VP9 streams hanging with some AMD drivers (e.g. Raven Ridge APUs)
+  - VP9 is now decoded in software on these GPUs
+- AMF: fix crash under memory pressure
+  - This happened with some AMD APUs (e.g. Vega)
 - Fix XMLTV refresh failing when programme metadata contains invalid characters
 
 ## [26.14.0] - 2026-11-25
