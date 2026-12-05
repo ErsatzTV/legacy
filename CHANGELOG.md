@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
+
+## [26.15.0] - 2026-12-05
 ### Added
 - Add Vulkan hardware acceleration
   - Scaling, padding, deinterlacing, tonemapping and overlays all run on the GPU
@@ -3860,7 +3862,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Initial release to facilitate testing outside of Docker.
 
 
-[Unreleased]: https://github.com/ErsatzTV/legacy/compare/v26.14.0...HEAD
+[Unreleased]: https://github.com/ErsatzTV/legacy/compare/v26.15.0...HEAD
+[26.15.0]: https://github.com/ErsatzTV/legacy/compare/v26.14.0...v26.15.0
 [26.14.0]: https://github.com/ErsatzTV/legacy/compare/v26.13.0...v26.14.0
 [26.13.0]: https://github.com/ErsatzTV/legacy/compare/v26.12.0...v26.13.0
 [26.12.0]: https://github.com/ErsatzTV/legacy/compare/v26.11.6...v26.12.0
