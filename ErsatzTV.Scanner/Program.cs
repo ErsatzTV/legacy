@@ -118,7 +118,6 @@ public class Program
                                 o =>
                                 {
                                     o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
-                                    o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                                     o.MigrationsAssembly("ErsatzTV.Infrastructure.MySql");
                                 }
                             );
@@ -149,7 +148,6 @@ public class Program
                             o =>
                             {
                                 o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
-                                o.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
                                 o.MigrationsAssembly("ErsatzTV.Infrastructure.MySql");
                             }
                         );
