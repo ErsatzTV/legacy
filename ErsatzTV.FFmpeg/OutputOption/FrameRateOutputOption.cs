@@ -9,7 +9,7 @@ public class FrameRateOutputOption(FrameRate frameRate) : IPipelineStep
     public string[] InputOptions(InputFile inputFile) => [];
     public string[] FilterOptions => [];
 
-    public string[] OutputOptions => ["-r", frameRate.RFrameRate, "-vsync", "cfr"];
+    public string[] OutputOptions => ["-r", frameRate.RFrameRate, "-fps_mode", "cfr"];
 
     public FrameState NextState(FrameState currentState) => currentState with
     {
