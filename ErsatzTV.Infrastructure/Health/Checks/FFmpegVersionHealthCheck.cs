@@ -12,8 +12,9 @@ public class FFmpegVersionHealthCheck(
     IHardwareCapabilitiesFactory hardwareCapabilitiesFactory)
     : BaseHealthCheck, IFFmpegVersionHealthCheck
 {
-    // the oldest release that passes, set by hand: Proxmox VE installs update ffmpeg separately from ErsatzTV
-    private const int MinimumRevision = 5;
+    // the oldest release that passes, set by hand: Proxmox VE installs update ffmpeg separately from ErsatzTV.
+    // Ignored once the pin moves to another series, where every release of the new series passes.
+    internal const string MinimumRelease = "8.1.2-5";
 
     public override string Title => "FFmpeg Version";
 
@@ -130,7 +131,10 @@ public class FFmpegVersionHealthCheck(
 
         // newer revisions pass: they can reach /releases/latest (e.g. Proxmox) before a legacy release bumps the pin.
         // With a develop pin, the release that includes it is newer than the one it was built on.
-        int minimum = pin.IsDevelop ? Math.Max(MinimumRevision, pin.LastRevision + 1) : MinimumRevision;
+        int minimumRevision = MinimumRelease.StartsWith($"{pin.Version}-", StringComparison.Ordinal)
+            ? int.Parse(MinimumRelease[(pin.Version.Length + 1)..], CultureInfo.InvariantCulture)
+            : 1;
+        int minimum = pin.IsDevelop ? Math.Max(minimumRevision, pin.LastRevision + 1) : minimumRevision;
         return int.TryParse(build, NumberStyles.None, CultureInfo.InvariantCulture, out int revision) && revision >= minimum
             ? FFmpegVersionStatus.Current
             : FFmpegVersionStatus.NotCurrent;

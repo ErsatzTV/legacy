@@ -31,13 +31,14 @@ public sealed partial record FFmpegPin(string Tag, string Version, string Develo
         if (develop.Success && doc.RootElement.TryGetProperty("last_release", out JsonElement lastRelease))
         {
             Match last = ReleaseTag().Match(lastRelease.GetString() ?? string.Empty);
-            if (last.Success && last.Groups[1].Value == develop.Groups[1].Value)
+            if (last.Success)
             {
-                return new FFmpegPin(
-                    tag,
-                    develop.Groups[1].Value,
-                    develop.Groups[2].Value,
-                    int.Parse(last.Groups[2].Value, CultureInfo.InvariantCulture));
+                // a new series' first develop builds follow the previous series' last release,
+                // so every release of the new series is newer than it
+                int lastRevision = last.Groups[1].Value == develop.Groups[1].Value
+                    ? int.Parse(last.Groups[2].Value, CultureInfo.InvariantCulture)
+                    : 0;
+                return new FFmpegPin(tag, develop.Groups[1].Value, develop.Groups[2].Value, lastRevision);
             }
         }
 
@@ -52,9 +53,9 @@ public sealed partial record FFmpegPin(string Tag, string Version, string Develo
         return Parse(reader.ReadToEnd());
     }
 
-    [GeneratedRegex(@"^(\d+\.\d+\.\d+)-(\d+)$")]
+    [GeneratedRegex(@"^(\d+(?:\.\d+){1,2})-(\d+)$")]
     private static partial Regex ReleaseTag();
 
-    [GeneratedRegex(@"^(\d+\.\d+\.\d+)-([0-9a-f]{8})-develop$")]
+    [GeneratedRegex(@"^(\d+(?:\.\d+){1,2})-([0-9a-f]{8})-develop$")]
     private static partial Regex DevelopTag();
 }

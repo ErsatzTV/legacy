@@ -31,8 +31,33 @@ public class FFmpegVersionHealthCheckTests
     public void Develop_pin(string version, FFmpegVersionStatus expected) =>
         FFmpegVersionHealthCheck.Classify(DevelopPin, version).ShouldBe(expected);
 
+    [TestCase("n9.1-etv.1", FFmpegVersionStatus.Current)]
+    [TestCase("n9.1-etv.2", FFmpegVersionStatus.Current)]
+    [TestCase("n9.1-etv.0", FFmpegVersionStatus.NotCurrent)]
+    [TestCase("n9.1-etv.dev.1dee3b3b", FFmpegVersionStatus.OtherDevelop)]
+    [TestCase("n9.1.1-etv.1", FFmpegVersionStatus.NotCurrent)]
+    [TestCase("n8.1.2-etv.12", FFmpegVersionStatus.NotCurrent)]
+    public void New_series_release_pin(string version, FFmpegVersionStatus expected) =>
+        FFmpegVersionHealthCheck.Classify(FFmpegPin.Parse("""{ "tag": "9.1-1" }"""), version).ShouldBe(expected);
+
+    // the first develop builds of a series follow the previous series' last release
+    [TestCase("n9.1-etv.dev.1dee3b3b", FFmpegVersionStatus.Current)]
+    [TestCase("n9.1-etv.dev.00000000", FFmpegVersionStatus.OtherDevelop)]
+    [TestCase("n9.1-etv.1", FFmpegVersionStatus.Current)]
+    [TestCase("n8.1.2-etv.12", FFmpegVersionStatus.NotCurrent)]
+    public void New_series_develop_pin(string version, FFmpegVersionStatus expected) =>
+        FFmpegVersionHealthCheck.Classify(
+                FFmpegPin.Parse("""{ "tag": "9.1-1dee3b3b-develop", "last_release": "8.1.2-12" }"""),
+                version)
+            .ShouldBe(expected);
+
+    [Test]
+    public void Minimum_release_parses() =>
+        FFmpegPin.Parse($$"""{ "tag": "{{FFmpegVersionHealthCheck.MinimumRelease}}" }""").IsDevelop.ShouldBeFalse();
+
     [TestCase("""{ "tag": "8.1.2-1dee3b3b-develop" }""")]
-    [TestCase("""{ "tag": "8.1.2-1dee3b3b-develop", "last_release": "8.1.1-9" }""")]
+    [TestCase("""{ "tag": "8.1.2-1dee3b3b-develop", "last_release": "8.1.2-1dee3b3b-develop" }""")]
+    [TestCase("""{ "tag": "9.1-1dee3b3b", "last_release": "8.1.2-12" }""")]
     [TestCase("""{ "tag": "latest" }""")]
     public void Rejects_bad_pin(string json) =>
         Should.Throw<InvalidOperationException>(() => FFmpegPin.Parse(json));

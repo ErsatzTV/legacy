@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
+### Changed
+- Use ErsatzTV-ffmpeg `9.1-ea11bed4-develop` in docker images, Windows packages and macOS packages
 
 ## [26.15.0] - 2026-12-05
 ### Added

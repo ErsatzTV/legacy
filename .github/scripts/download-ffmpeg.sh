@@ -11,7 +11,9 @@ sums="$(jq -er .sha256sums "$root/.github/ffmpeg.json")"
 
 version="${tag%%-*}"
 if [[ "$tag" =~ -([0-9a-f]{8})-develop$ ]]; then extra="etv.dev.${BASH_REMATCH[1]}"; else extra="etv.${tag#*-}"; fi
-base="ffmpeg-n${version}-${extra}-${target}-gpl-${version%.*}"
+# archives are named for the X.Y series: 8.1.2 -> gpl-8.1, 9.1 -> gpl-9.1
+series="$(cut -d. -f1-2 <<< "$version")"
+base="ffmpeg-n${version}-${extra}-${target}-gpl-${series}"
 case "$target" in
   win*) asset="${base}.zip" ;;
   *) asset="${base}.tar.xz" ;;
