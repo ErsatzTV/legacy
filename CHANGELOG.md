@@ -5,9 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Changed
-- Use ErsatzTV-ffmpeg `9.1-43afced5-develop` in docker images, Windows packages and macOS packages
+- Use ErsatzTV-ffmpeg `9.1-1` in docker images, Windows packages and macOS packages
   - Upgrade base ffmpeg release from 8.1.2 to 9.1
   - Fix playback failure when seeking into HEVC content with captions
+  - Fix AMF crash when using `vpp_amf`
 
 ## [26.15.0] - 2026-12-05
 ### Added
