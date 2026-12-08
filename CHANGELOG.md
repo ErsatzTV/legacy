@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fix channels stopping early on idle timeout when writing to exFAT/FAT32 drives or skewed filesystem clocks
 - Fix HDR10 metadata leaking into tonemapped SDR output
 - VAAPI: fix HDR tonemapping failing on PQ content without mastering display metadata
+- Fix video lagging behind audio after transitions on MPEG-TS channels
 
 ## [26.15.0] - 2026-12-05
 ### Added

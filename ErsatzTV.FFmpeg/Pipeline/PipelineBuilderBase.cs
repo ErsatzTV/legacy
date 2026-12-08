@@ -157,7 +157,7 @@ public abstract class PipelineBuilderBase : IPipelineBuilder
             new HideBannerOption(),
             new LoglevelErrorOption(),
             new NoStatsOption(),
-            new StandardFormatFlags(),
+            new StandardFormatFlags(ignoreDts: false),
             new MapAllStreamsOutputOption(),
             new EncoderCopyAll()
         };
