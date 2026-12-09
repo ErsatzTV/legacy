@@ -21,7 +21,8 @@ else
 fi
 
 case "$asset" in
-  *.zip) unzip -q -o "$archive" -d "$RUNNER_TEMP" ;;
+  # Git Bash's GNU tar can't read zip; Windows' bundled bsdtar can
+  *.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$archive" -C "$RUNNER_TEMP" ;;
   *) tar -xzf "$archive" -C "$RUNNER_TEMP" ;;
 esac
 
