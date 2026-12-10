@@ -5,12 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Changed
-- Use ErsatzTV-ffmpeg `9.1-5039be94-develop` (newer than `9.1-1`) in docker images, Windows packages and macOS packages
+- Use ErsatzTV-ffmpeg `9.1-5557f5a5-develop` (newer than `9.1-1`) in docker images, Windows packages and macOS packages
   - Upgrade base ffmpeg release from 8.1.2 to 9.1
   - Fix playback failure when seeking into HEVC content with captions
   - Fix AMF crash when using `vpp_amf`
   - NVIDIA: overlay on 8-bit and 10-bit main content using GPU
     - This also removes a GPU format conversion step from most overlays
+  - NVIDIA: pad 10-bit content using GPU
+    - Previously, 10-bit content was always padded in software
 
 ### Fixed
 - Fix channels stopping early on idle timeout when writing to exFAT/FAT32 drives or skewed filesystem clocks
