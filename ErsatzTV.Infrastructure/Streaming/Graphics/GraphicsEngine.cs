@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO.Pipelines;
+using System.Runtime.InteropServices;
 using ErsatzTV.Core;
 using ErsatzTV.Core.Domain;
 using ErsatzTV.Core.Interfaces.FFmpeg;
@@ -89,8 +91,12 @@ public class GraphicsEngine(
             }
         }
 
+        long initStart = Stopwatch.GetTimestamp();
+
         // initialize all elements
         await Task.WhenAll(elements.Select(e => e.InitializeAsync(context, cancellationToken)));
+
+        double initMs = Stopwatch.GetElapsedTime(initStart).TotalMilliseconds;
 
         long frameCount = 0;
         var totalFrames = (long)(context.Duration.TotalSeconds * context.FrameRate.ParsedFrameRate);
@@ -114,6 +120,18 @@ public class GraphicsEngine(
                 element.DebugKey,
                 element.ZIndex);
         }
+
+        long emptyFrames = 0;
+        long reusedFrames = 0;
+        long loopStart = Stopwatch.GetTimestamp();
+
+        byte[] frameBuffer = null;
+        SKSurface persistentSurface = null;
+        var persistentSurfaceFailed = false;
+        var lastFrameKeys = new List<FrameLayerKey>(elements.Count);
+        var hasLastFrame = false;
+        byte cachedFilterAlpha = 0;
+        SKColorFilter cachedColorFilter = null;
 
         try
         {
@@ -164,56 +182,80 @@ public class GraphicsEngine(
                     }
                 }
 
-                preparedElementImages.Sort((a, b) => a.ZIndex.CompareTo(b.ZIndex));
-
                 Memory<byte> memory = pipeWriter.GetMemory(frameBufferSize);
 
-                unsafe
+                if (preparedElementImages.Count == 0)
                 {
-                    using (System.Buffers.MemoryHandle handle = memory.Pin())
+                    emptyFrames++;
+                    memory.Span.Slice(0, frameBufferSize).Clear();
+                }
+                else
+                {
+                    preparedElementImages.Sort((a, b) => a.ZIndex.CompareTo(b.ZIndex));
+
+                    if (hasLastFrame && MatchesLastFrame(preparedElementImages, lastFrameKeys))
                     {
-                        using (var surface = SKSurface.Create(skImageInfo, (IntPtr)handle.Pointer, width * 4))
+                        reusedFrames++;
+                        frameBuffer.AsSpan().CopyTo(memory.Span);
+                    }
+                    else if (!persistentSurfaceFailed && AllCacheable(preparedElementImages))
+                    {
+                        if (persistentSurface is null)
                         {
-                            if (surface == null)
+                            frameBuffer ??= GC.AllocateUninitializedArray<byte>(frameBufferSize, pinned: true);
+                            persistentSurface = SKSurface.Create(
+                                skImageInfo,
+                                Marshal.UnsafeAddrOfPinnedArrayElement(frameBuffer, 0),
+                                width * 4);
+
+                            if (persistentSurface is null)
+                            {
+                                persistentSurfaceFailed = true;
+                                frameBuffer = null;
+                                logger.LogWarning("Failed to create SKSurface for frame");
+                            }
+                        }
+
+                        if (persistentSurface is not null)
+                        {
+                            DrawFrame(
+                                persistentSurface.Canvas,
+                                originX,
+                                originY,
+                                preparedElementImages,
+                                paint,
+                                ref cachedFilterAlpha,
+                                ref cachedColorFilter);
+                            frameBuffer.AsSpan().CopyTo(memory.Span);
+                            RecordLastFrame(preparedElementImages, lastFrameKeys);
+                            hasLastFrame = true;
+                        }
+                        else
+                        {
+                            memory.Span.Slice(0, frameBufferSize).Clear();
+                        }
+                    }
+                    else
+                    {
+                        unsafe
+                        {
+                            using System.Buffers.MemoryHandle handle = memory.Pin();
+                            using var surface = SKSurface.Create(skImageInfo, (IntPtr)handle.Pointer, width * 4);
+                            if (surface is null)
                             {
                                 logger.LogWarning("Failed to create SKSurface for frame");
+                                memory.Span.Slice(0, frameBufferSize).Clear();
                             }
                             else
                             {
-                                var canvas = surface.Canvas;
-                                canvas.Clear(SKColors.Transparent);
-                                canvas.Translate(-originX, -originY);
-
-                                foreach (PreparedElementImage preparedImage in preparedElementImages)
-                                {
-                                    // Optimization: Skip BlendMode if opacity is full
-                                    if (preparedImage.Opacity < 0.99f)
-                                    {
-                                        using var colorFilter = SKColorFilter.CreateBlendMode(
-                                            SKColors.White.WithAlpha((byte)(preparedImage.Opacity * 255)),
-                                            SKBlendMode.Modulate);
-                                        paint.ColorFilter = colorFilter;
-                                        canvas.DrawBitmap(
-                                            preparedImage.Image,
-                                            preparedImage.Point,
-                                            SKSamplingOptions.Default,
-                                            paint);
-                                    }
-                                    else
-                                    {
-                                        paint.ColorFilter = null;
-                                        canvas.DrawBitmap(
-                                            preparedImage.Image,
-                                            preparedImage.Point,
-                                            SKSamplingOptions.Default,
-                                            paint);
-                                    }
-
-                                    if (preparedImage.Dispose)
-                                    {
-                                        preparedImage.Image.Dispose();
-                                    }
-                                }
+                                DrawFrame(
+                                    surface.Canvas,
+                                    originX,
+                                    originY,
+                                    preparedElementImages,
+                                    paint,
+                                    ref cachedFilterAlpha,
+                                    ref cachedColorFilter);
                             }
                         }
                     }
@@ -231,14 +273,148 @@ public class GraphicsEngine(
         }
         finally
         {
+            double loopMs = Stopwatch.GetElapsedTime(loopStart).TotalMilliseconds;
+            double fps = loopMs > 0 ? frameCount / (loopMs / 1000.0) : 0;
+
+            cachedColorFilter?.Dispose();
+            persistentSurface?.Dispose();
+            frameBuffer = null;
+
             await pipeWriter.CompleteAsync();
 
             foreach (IDisposable element in elements.OfType<IDisposable>())
             {
                 element.Dispose();
             }
+
+            logger.LogDebug(
+                "Graphics engine finished: ch={Channel} seek={Seek} size={Width}x{Height} frames={Frames}/{Total} empty={Empty} reused={Reused} init={InitMs:F1}ms loop={LoopMs:F1}ms ({Fps:F1} fps)",
+                context.ChannelNumber,
+                context.Seek,
+                width,
+                height,
+                frameCount,
+                totalFrames,
+                emptyFrames,
+                reusedFrames,
+                initMs,
+                loopMs,
+                fps);
         }
     }
+
+    private static void DrawFrame(
+        SKCanvas canvas,
+        int originX,
+        int originY,
+        List<PreparedElementImage> preparedElementImages,
+        SKPaint paint,
+        ref byte cachedFilterAlpha,
+        ref SKColorFilter cachedColorFilter)
+    {
+        canvas.Clear(SKColors.Transparent);
+        canvas.Save();
+        canvas.Translate(-originX, -originY);
+
+        foreach (PreparedElementImage preparedImage in preparedElementImages)
+        {
+            // Optimization: Skip BlendMode if opacity is full
+            if (preparedImage.Opacity < 0.99f)
+            {
+                var alpha = (byte)(preparedImage.Opacity * 255);
+                if (cachedColorFilter is null || cachedFilterAlpha != alpha)
+                {
+                    cachedColorFilter?.Dispose();
+                    cachedColorFilter = SKColorFilter.CreateBlendMode(
+                        SKColors.White.WithAlpha(alpha),
+                        SKBlendMode.Modulate);
+                    cachedFilterAlpha = alpha;
+                }
+
+                paint.ColorFilter = cachedColorFilter;
+                canvas.DrawBitmap(
+                    preparedImage.Image,
+                    preparedImage.Point,
+                    SKSamplingOptions.Default,
+                    paint);
+            }
+            else
+            {
+                paint.ColorFilter = null;
+                canvas.DrawBitmap(
+                    preparedImage.Image,
+                    preparedImage.Point,
+                    SKSamplingOptions.Default,
+                    paint);
+            }
+
+            if (preparedImage.Dispose)
+            {
+                preparedImage.Image.Dispose();
+            }
+        }
+
+        canvas.Restore();
+        canvas.Flush();
+    }
+
+    private static bool AllCacheable(List<PreparedElementImage> current)
+    {
+        foreach (PreparedElementImage img in current)
+        {
+            if (!img.IsImmutable || img.Dispose)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool MatchesLastFrame(
+        List<PreparedElementImage> current,
+        List<FrameLayerKey> lastFrameKeys)
+    {
+        if (current.Count != lastFrameKeys.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            PreparedElementImage img = current[i];
+            if (!img.IsImmutable || img.Dispose)
+            {
+                return false;
+            }
+
+            byte alpha = img.Opacity < 0.99f ? (byte)(img.Opacity * 255) : (byte)255;
+            FrameLayerKey prev = lastFrameKeys[i];
+            if (!ReferenceEquals(img.Image, prev.Image) ||
+                img.Point != prev.Point ||
+                alpha != prev.Alpha ||
+                img.ZIndex != prev.ZIndex)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void RecordLastFrame(
+        List<PreparedElementImage> current,
+        List<FrameLayerKey> lastFrameKeys)
+    {
+        lastFrameKeys.Clear();
+        foreach (PreparedElementImage img in current)
+        {
+            byte alpha = img.Opacity < 0.99f ? (byte)(img.Opacity * 255) : (byte)255;
+            lastFrameKeys.Add(new FrameLayerKey(img.Image, img.Point, alpha, img.ZIndex));
+        }
+    }
+
+    private readonly record struct FrameLayerKey(SKBitmap Image, SKPointI Point, byte Alpha, int ZIndex);
 
     private async Task<Option<PreparedElementImage>> SafePrepareImage(
         IGraphicsElement element,

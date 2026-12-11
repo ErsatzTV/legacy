@@ -149,6 +149,48 @@ public class ApngDecoderTests
         ApngDecoder.Decode(apng, CanvasInfo).ShouldBeEmpty();
     }
 
+    [Test]
+    public void Should_coalesce_unchanged_frames_and_sum_delays()
+    {
+        byte[] apng = BuildApng(
+            Frame(0, 0, Size, Size, SKColors.Transparent, delayNumerator: 1, delayDenominator: 10),
+            Frame(1, 1, 2, 2, Red, delayNumerator: 1, delayDenominator: 10),
+            Frame(0, 0, 1, 1, SKColors.Transparent, delayNumerator: 2, delayDenominator: 10),
+            Frame(1, 1, 2, 2, Red, delayNumerator: 3, delayDenominator: 10),
+            Frame(1, 1, 2, 2, Green, delayNumerator: 4, delayDenominator: 10));
+
+        List<ApngFrame> frames = Decode(apng);
+
+        frames.Count.ShouldBe(3);
+        frames[0].DelaySeconds.ShouldBe(0.1, 1e-6);
+        frames[1].DelaySeconds.ShouldBe(0.6, 1e-6);
+        AssertPixel(frames[1], 1, 1, Red);
+        frames[2].DelaySeconds.ShouldBe(0.4, 1e-6);
+        AssertPixel(frames[2], 1, 1, Green);
+    }
+
+    [Test]
+    public void Should_find_visible_bounds_of_trimmed_bitmap()
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(10, 8, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Transparent);
+        bitmap.SetPixel(3, 2, Red);
+        bitmap.SetPixel(6, 5, Green);
+
+        SKRectI bounds = ImageElementBase.GetVisibleBounds(bitmap);
+
+        bounds.ShouldBe(new SKRectI(3, 2, 7, 6));
+    }
+
+    [Test]
+    public void Should_return_empty_bounds_for_transparent_bitmap()
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(10, 8, SKColorType.Rgba8888, SKAlphaType.Premul));
+        bitmap.Erase(SKColors.Transparent);
+
+        ImageElementBase.GetVisibleBounds(bitmap).ShouldBe(SKRectI.Empty);
+    }
+
     private static List<ApngFrame> Decode(byte[] apng)
     {
         List<ApngFrame> frames = ApngDecoder.Decode(apng, CanvasInfo);

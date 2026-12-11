@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     - Pad 10-bit content using GPU
       - Previously, 10-bit content was always padded in software
   - VideoToolbox: convert pixel format, pad and overlay using GPU
+- Graphics engine: optimize image and motion element CPU and memory usage
 
 ### Fixed
 - Fix channels stopping early on idle timeout when writing to exFAT/FAT32 drives or skewed filesystem clocks

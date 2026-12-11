@@ -34,6 +34,8 @@ internal static class ApngDecoder
             sourcePaint.BlendMode = SKBlendMode.Src;
             using var overPaint = new SKPaint();
 
+            byte previousDisposeOp = 0;
+
             for (var i = 0; i < frames.Count; i++)
             {
                 FrameControl frame = frames[i];
@@ -59,7 +61,15 @@ internal static class ApngDecoder
                     frame.BlendOp == BlendOpSource ? sourcePaint : overPaint);
                 canvas.Flush();
 
-                result.Add(new ApngFrame(canvasBitmap.Copy(), frame.DelaySeconds));
+                if (result.Count > 0 && previousDisposeOp == 0 &&
+                    RegionsEqual(canvasBitmap, result[^1].Bitmap, frame.X, frame.Y, (int)frame.Width, (int)frame.Height))
+                {
+                    result[^1] = result[^1] with { DelaySeconds = result[^1].DelaySeconds + frame.DelaySeconds };
+                }
+                else
+                {
+                    result.Add(new ApngFrame(canvasBitmap.Copy(), frame.DelaySeconds));
+                }
 
                 if (disposeOp == DisposeOpBackground)
                 {
@@ -74,6 +84,8 @@ internal static class ApngDecoder
                     canvas.DrawBitmap(previous, 0, 0, SKSamplingOptions.Default, sourcePaint);
                     canvas.Flush();
                 }
+
+                previousDisposeOp = disposeOp;
             }
 
             return result;
@@ -83,6 +95,27 @@ internal static class ApngDecoder
             result.ForEach(f => f.Bitmap.Dispose());
             return [];
         }
+    }
+
+    private static bool RegionsEqual(SKBitmap a, SKBitmap b, int x, int y, int width, int height)
+    {
+        using SKPixmap pixmapA = a.PeekPixels();
+        using SKPixmap pixmapB = b.PeekPixels();
+        ReadOnlySpan<byte> spanA = pixmapA.GetPixelSpan();
+        ReadOnlySpan<byte> spanB = pixmapB.GetPixelSpan();
+        int rowBytes = width * 4;
+        int stride = pixmapA.RowBytes;
+
+        for (int row = y; row < y + height; row++)
+        {
+            int offset = row * stride + x * 4;
+            if (!spanA.Slice(offset, rowBytes).SequenceEqual(spanB.Slice(offset, rowBytes)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static List<FrameControl> Parse(ReadOnlySpan<byte> png, out byte[] ihdr, out List<byte[]> sharedChunks)

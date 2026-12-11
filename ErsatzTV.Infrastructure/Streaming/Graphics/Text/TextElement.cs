@@ -131,7 +131,7 @@ public partial class TextElement(
 
         return opacity == 0
             ? ValueTask.FromResult(Option<PreparedElementImage>.None)
-            : new ValueTask<Option<PreparedElementImage>>(new PreparedElementImage(_image, _location, opacity, ZIndex, false));
+            : new ValueTask<Option<PreparedElementImage>>(new PreparedElementImage(_image, _location, opacity, ZIndex, false, IsImmutable: true));
     }
 
     private RichTextKit.TextBlock BuildTextBlock(string textToRender)
