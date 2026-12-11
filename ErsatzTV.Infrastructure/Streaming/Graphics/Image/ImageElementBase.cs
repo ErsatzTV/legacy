@@ -1,22 +1,25 @@
 using ErsatzTV.Core.Domain;
 using ErsatzTV.FFmpeg.State;
+using Microsoft.Extensions.Caching.Memory;
 using SkiaSharp;
 
 namespace ErsatzTV.Infrastructure.Streaming.Graphics;
 
 public abstract class ImageElementBase : GraphicsElement, IDisposable
 {
-    private readonly List<double> _frameDelays = [];
-    private readonly List<SKBitmap> _scaledFrames = [];
-    private double _animatedDurationSeconds;
-    private ushort _repeatCount;
+    private const long MaxCacheBytes = 32 * 1024 * 1024;
+    private const long MaxCacheEntryBytes = 16 * 1024 * 1024;
+
+    private static readonly MemoryCache FrameCache = new(new MemoryCacheOptions { SizeLimit = MaxCacheBytes });
+
+    private CachedImageFrames _cachedFrames;
 
     protected SKPointI Location { get; private set; }
 
     public virtual void Dispose()
     {
         GC.SuppressFinalize(this);
-        _scaledFrames?.ForEach(f => f.Dispose());
+        Interlocked.Exchange(ref _cachedFrames, null)?.Release();
     }
 
     protected async Task LoadImage(
@@ -33,6 +36,37 @@ public abstract class ImageElementBase : GraphicsElement, IDisposable
     {
         bool isRemoteUri = Uri.TryCreate(image, UriKind.Absolute, out Uri uriResult)
                            && (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps);
+
+        ImageCacheKey? cacheKey = null;
+        if (!isRemoteUri && !string.IsNullOrWhiteSpace(image))
+        {
+            var fileInfo = new FileInfo(image);
+            if (fileInfo.Exists)
+            {
+                cacheKey = new ImageCacheKey(
+                    image,
+                    fileInfo.LastWriteTimeUtc.Ticks,
+                    fileInfo.Length,
+                    frameSize.Width,
+                    scale,
+                    scaleWidthPercent);
+
+                if (FrameCache.TryGetValue(cacheKey.Value, out CachedImageFrames existing) && existing.TryAddRef())
+                {
+                    AssignFrames(
+                        existing,
+                        squarePixelFrameSize,
+                        frameSize,
+                        location,
+                        scale,
+                        scaleWidthPercent,
+                        horizontalMarginPercent,
+                        verticalMarginPercent,
+                        placeWithinSourceContent);
+                    return;
+                }
+            }
+        }
 
         byte[] imageBytes;
         if (isRemoteUri)
@@ -66,73 +100,280 @@ public abstract class ImageElementBase : GraphicsElement, IDisposable
 
         int scaledWidth = bounds.Width;
         int scaledHeight = bounds.Height;
-        Location = bounds.Location;
-
-        _animatedDurationSeconds = 0;
 
         var info = new SKImageInfo(sourceWidth, sourceHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
-        var scaledInfo = info.WithSize(scaledWidth, scaledHeight);
-
         SKCodecFrameInfo[] frameInfo = codec.FrameInfo;
 
+        ushort repeatCount = 0;
         // read after FrameInfo; gif reports infinite before that
         // skia 0 means play once, but 0 means forever here
         if (codec.EncodedFormat == SKEncodedImageFormat.Gif)
         {
-            _repeatCount = codec.RepetitionCount < 0 ? (ushort)0 : (ushort)Math.Max(codec.RepetitionCount, 1);
+            repeatCount = codec.RepetitionCount < 0 ? (ushort)0 : (ushort)Math.Max(codec.RepetitionCount, 1);
         }
+
+        List<ApngFrame> decodedFrames;
 
         if (frameInfo.Length == 0 && codec.EncodedFormat == SKEncodedImageFormat.Png)
         {
-            List<ApngFrame> apngFrames = ApngDecoder.Decode(imageBytes, info);
-            foreach (ApngFrame apngFrame in apngFrames)
+            decodedFrames = ApngDecoder.Decode(imageBytes, info);
+            if (decodedFrames.Count == 0)
             {
-                using (apngFrame.Bitmap)
-                {
-                    _scaledFrames.Add(Scale(apngFrame.Bitmap, scaledInfo));
-                }
-
-                _animatedDurationSeconds += apngFrame.DelaySeconds;
-                _frameDelays.Add(apngFrame.DelaySeconds);
-            }
-
-            if (apngFrames.Count > 0)
-            {
-                return;
+                decodedFrames = [new ApngFrame(DecodeFrame(codec, info, 0, -1, []), 1.0 / 60.0)];
             }
         }
-
-        if (frameInfo.Length == 0)
+        else if (frameInfo.Length == 0)
         {
-            using SKBitmap frame = DecodeFrame(codec, info, 0, -1, []);
-            _scaledFrames.Add(Scale(frame, scaledInfo));
-            _frameDelays.Add(1.0 / 60.0);
-            _animatedDurationSeconds = _frameDelays[0];
-            return;
+            decodedFrames = [new ApngFrame(DecodeFrame(codec, info, 0, -1, []), 1.0 / 60.0)];
+        }
+        else
+        {
+            decodedFrames = DecodeAnimatedCodec(codec, info, frameInfo);
         }
 
-        // later frames draw on top of earlier frames, so scale after decode
-        var decodedFrames = new SKBitmap[frameInfo.Length];
+        CachedImageFrames built = BuildScaledAndTrimmedFrames(
+            decodedFrames,
+            info,
+            sourceWidth,
+            sourceHeight,
+            scaledWidth,
+            scaledHeight,
+            repeatCount);
+
+        AssignFrames(
+            built,
+            squarePixelFrameSize,
+            frameSize,
+            location,
+            scale,
+            scaleWidthPercent,
+            horizontalMarginPercent,
+            verticalMarginPercent,
+            placeWithinSourceContent);
+
+        if (cacheKey.HasValue && built.TotalBytes <= MaxCacheEntryBytes && built.TryAddRef())
+        {
+            var options = new MemoryCacheEntryOptions
+            {
+                Size = Math.Max(1, built.TotalBytes),
+                SlidingExpiration = TimeSpan.FromMinutes(10)
+            };
+            options.RegisterPostEvictionCallback((_, value, _, _) => (value as CachedImageFrames)?.Release());
+            FrameCache.Set(cacheKey.Value, built, options);
+        }
+    }
+
+    private void AssignFrames(
+        CachedImageFrames frames,
+        Resolution squarePixelFrameSize,
+        Resolution frameSize,
+        WatermarkLocation location,
+        bool scale,
+        double? scaleWidthPercent,
+        double? horizontalMarginPercent,
+        double? verticalMarginPercent,
+        bool placeWithinSourceContent)
+    {
+        Interlocked.Exchange(ref _cachedFrames, frames)?.Release();
+
+        SKRectI bounds = CalculateBounds(
+            squarePixelFrameSize,
+            frameSize,
+            frames.SourceWidth,
+            frames.SourceHeight,
+            location,
+            scale,
+            scaleWidthPercent,
+            horizontalMarginPercent,
+            verticalMarginPercent,
+            placeWithinSourceContent);
+
+        Location = new SKPointI(bounds.Left + frames.TrimOffset.X, bounds.Top + frames.TrimOffset.Y);
+    }
+
+    private static List<ApngFrame> DecodeAnimatedCodec(SKCodec codec, SKImageInfo info, SKCodecFrameInfo[] frameInfo)
+    {
+        var rawFrames = new SKBitmap[frameInfo.Length];
+        var result = new List<ApngFrame>(frameInfo.Length);
         try
         {
             for (var i = 0; i < frameInfo.Length; i++)
             {
-                decodedFrames[i] = DecodeFrame(codec, info, i, frameInfo[i].RequiredFrame, decodedFrames);
-
-                _scaledFrames.Add(Scale(decodedFrames[i], scaledInfo));
-
+                rawFrames[i] = DecodeFrame(codec, info, i, frameInfo[i].RequiredFrame, rawFrames);
                 double frameDelay = frameInfo[i].Duration / 1000.0;
-                _animatedDurationSeconds += frameDelay;
-                _frameDelays.Add(frameDelay);
+                result.Add(new ApngFrame(rawFrames[i], frameDelay));
             }
+
+            return result;
         }
-        finally
+        catch
         {
-            foreach (SKBitmap frame in decodedFrames)
+            foreach (SKBitmap frame in rawFrames)
             {
                 frame?.Dispose();
             }
+
+            throw;
         }
+    }
+
+    private static CachedImageFrames BuildScaledAndTrimmedFrames(
+        List<ApngFrame> sourceFrames,
+        SKImageInfo info,
+        int sourceWidth,
+        int sourceHeight,
+        int scaledWidth,
+        int scaledHeight,
+        ushort repeatCount)
+    {
+        var scaledBitmaps = new List<SKBitmap>(sourceFrames.Count);
+        var finalFrames = new List<SKBitmap>(sourceFrames.Count);
+        var ownedByFinal = new System.Collections.Generic.HashSet<SKBitmap>();
+        var frameDelays = new List<double>(sourceFrames.Count);
+        double animatedDurationSeconds = 0;
+
+        try
+        {
+            SKImageInfo scaledInfo = info.WithSize(scaledWidth, scaledHeight);
+            SKRectI union = SKRectI.Empty;
+
+            foreach (ApngFrame frame in sourceFrames)
+            {
+                SKBitmap scaled = Scale(frame.Bitmap, scaledInfo);
+                scaledBitmaps.Add(scaled);
+
+                SKRectI visible = GetVisibleBounds(scaled);
+                if (!visible.IsEmpty)
+                {
+                    union = union.IsEmpty ? visible : SKRectI.Union(union, visible);
+                }
+            }
+
+            SKPointI trimOffset;
+            if (union.IsEmpty)
+            {
+                var emptyBitmap = new SKBitmap(info.WithSize(1, 1));
+                emptyBitmap.Erase(SKColors.Transparent);
+                emptyBitmap.SetImmutable();
+                finalFrames.Add(emptyBitmap);
+                ownedByFinal.Add(emptyBitmap);
+                double totalDelay = sourceFrames.Sum(f => f.DelaySeconds);
+                frameDelays.Add(totalDelay > 0 ? totalDelay : 1.0 / 60.0);
+                animatedDurationSeconds = frameDelays[0];
+                trimOffset = SKPointI.Empty;
+            }
+            else
+            {
+                bool needsCrop = union.Left > 0 || union.Top > 0 ||
+                                 union.Width < scaledWidth || union.Height < scaledHeight;
+                trimOffset = new SKPointI(union.Left, union.Top);
+
+                for (var i = 0; i < scaledBitmaps.Count; i++)
+                {
+                    SKBitmap finalBitmap = needsCrop
+                        ? Crop(scaledBitmaps[i], union, info)
+                        : scaledBitmaps[i];
+                    finalBitmap.SetImmutable();
+                    finalFrames.Add(finalBitmap);
+                    ownedByFinal.Add(finalBitmap);
+
+                    double delay = sourceFrames[i].DelaySeconds;
+                    frameDelays.Add(delay);
+                    animatedDurationSeconds += delay;
+                }
+            }
+
+            long totalBytes = finalFrames.Sum(f => (long)f.ByteCount);
+            return new CachedImageFrames(
+                finalFrames,
+                frameDelays,
+                animatedDurationSeconds,
+                repeatCount,
+                sourceWidth,
+                sourceHeight,
+                trimOffset,
+                totalBytes);
+        }
+        catch
+        {
+            foreach (SKBitmap bitmap in finalFrames)
+            {
+                bitmap.Dispose();
+            }
+
+            throw;
+        }
+        finally
+        {
+            var disposed = new System.Collections.Generic.HashSet<SKBitmap>();
+            foreach (SKBitmap bitmap in scaledBitmaps)
+            {
+                if (!ownedByFinal.Contains(bitmap) && disposed.Add(bitmap))
+                {
+                    bitmap.Dispose();
+                }
+            }
+
+            foreach (ApngFrame frame in sourceFrames)
+            {
+                if (!ownedByFinal.Contains(frame.Bitmap) && disposed.Add(frame.Bitmap))
+                {
+                    frame.Bitmap.Dispose();
+                }
+            }
+        }
+    }
+
+    internal static SKRectI GetVisibleBounds(SKBitmap bitmap)
+    {
+        using SKPixmap pixmap = bitmap.PeekPixels();
+        ReadOnlySpan<byte> pixels = pixmap.GetPixelSpan();
+        int width = pixmap.Width;
+        int stride = pixmap.RowBytes;
+
+        int first = pixels.IndexOfAnyExcept((byte)0);
+        if (first < 0)
+        {
+            return SKRectI.Empty;
+        }
+
+        int top = first / stride;
+        int bottom = pixels.LastIndexOfAnyExcept((byte)0) / stride;
+
+        int left = width;
+        var right = 0;
+        for (int y = top; y <= bottom; y++)
+        {
+            ReadOnlySpan<byte> row = pixels.Slice(y * stride, width * 4);
+            int rowFirst = row.IndexOfAnyExcept((byte)0);
+            if (rowFirst >= 0)
+            {
+                left = Math.Min(left, rowFirst / 4);
+                right = Math.Max(right, row.LastIndexOfAnyExcept((byte)0) / 4);
+            }
+        }
+
+        return new SKRectI(left, top, right + 1, bottom + 1);
+    }
+
+    private static SKBitmap Crop(SKBitmap source, SKRectI rect, SKImageInfo info)
+    {
+        var cropped = new SKBitmap(info.WithSize(rect.Width, rect.Height));
+        using SKPixmap srcPixmap = source.PeekPixels();
+        using SKPixmap dstPixmap = cropped.PeekPixels();
+        ReadOnlySpan<byte> srcSpan = srcPixmap.GetPixelSpan();
+        Span<byte> dstSpan = dstPixmap.GetPixelSpan();
+        int rowBytes = rect.Width * 4;
+        int srcStride = srcPixmap.RowBytes;
+        int dstStride = dstPixmap.RowBytes;
+
+        for (int y = 0; y < rect.Height; y++)
+        {
+            int srcOffset = (rect.Top + y) * srcStride + rect.Left * 4;
+            srcSpan.Slice(srcOffset, rowBytes).CopyTo(dstSpan.Slice(y * dstStride, rowBytes));
+        }
+
+        return cropped;
     }
 
     internal static SKRectI CalculateBounds(
@@ -206,7 +447,7 @@ public abstract class ImageElementBase : GraphicsElement, IDisposable
     {
         if (source.Width == scaledInfo.Width && source.Height == scaledInfo.Height)
         {
-            return source.Copy();
+            return source;
         }
 
         // cubic aliases when shrinking
@@ -220,28 +461,88 @@ public abstract class ImageElementBase : GraphicsElement, IDisposable
 
     protected SKBitmap GetFrameForTimestamp(TimeSpan timestamp)
     {
-        if (_scaledFrames.Count <= 1)
+        IReadOnlyList<SKBitmap> frames = _cachedFrames.Frames;
+        if (frames.Count <= 1)
         {
-            return _scaledFrames[0];
+            return frames[0];
         }
 
-        if (_repeatCount > 0 && timestamp.TotalSeconds >= _animatedDurationSeconds * _repeatCount)
+        if (_cachedFrames.RepeatCount > 0 &&
+            timestamp.TotalSeconds >= _cachedFrames.AnimatedDurationSeconds * _cachedFrames.RepeatCount)
         {
-            return _scaledFrames.Last();
+            return frames[^1];
         }
 
-        double currentTime = timestamp.TotalSeconds % _animatedDurationSeconds;
+        double currentTime = timestamp.TotalSeconds % _cachedFrames.AnimatedDurationSeconds;
 
         double frameTime = 0;
-        for (var i = 0; i < _scaledFrames.Count; i++)
+        for (var i = 0; i < frames.Count; i++)
         {
-            frameTime += _frameDelays[i];
+            frameTime += _cachedFrames.FrameDelays[i];
             if (currentTime <= frameTime)
             {
-                return _scaledFrames[i];
+                return frames[i];
             }
         }
 
-        return _scaledFrames.Last();
+        return frames[^1];
+    }
+
+    private readonly record struct ImageCacheKey(
+        string Path,
+        long LastWriteTimeUtcTicks,
+        long FileLength,
+        int FrameWidth,
+        bool Scale,
+        double? ScaleWidthPercent);
+
+    private sealed class CachedImageFrames(
+        IReadOnlyList<SKBitmap> frames,
+        IReadOnlyList<double> frameDelays,
+        double animatedDurationSeconds,
+        ushort repeatCount,
+        int sourceWidth,
+        int sourceHeight,
+        SKPointI trimOffset,
+        long totalBytes)
+    {
+        private int _refCount = 1;
+
+        public IReadOnlyList<SKBitmap> Frames { get; } = frames;
+        public IReadOnlyList<double> FrameDelays { get; } = frameDelays;
+        public double AnimatedDurationSeconds { get; } = animatedDurationSeconds;
+        public ushort RepeatCount { get; } = repeatCount;
+        public int SourceWidth { get; } = sourceWidth;
+        public int SourceHeight { get; } = sourceHeight;
+        public SKPointI TrimOffset { get; } = trimOffset;
+        public long TotalBytes { get; } = totalBytes;
+
+        public bool TryAddRef()
+        {
+            while (true)
+            {
+                int current = Volatile.Read(ref _refCount);
+                if (current <= 0)
+                {
+                    return false;
+                }
+
+                if (Interlocked.CompareExchange(ref _refCount, current + 1, current) == current)
+                {
+                    return true;
+                }
+            }
+        }
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _refCount) == 0)
+            {
+                foreach (SKBitmap frame in Frames)
+                {
+                    frame.Dispose();
+                }
+            }
+        }
     }
 }

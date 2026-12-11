@@ -7,6 +7,7 @@ using ErsatzTV.Core.Graphics;
 using ErsatzTV.Core.Interfaces.Metadata;
 using ErsatzTV.Core.Interfaces.Streaming;
 using ErsatzTV.FFmpeg;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
 
@@ -20,6 +21,8 @@ public class MotionElement(
     ILogger logger)
     : GraphicsElement, IDisposable
 {
+    private static readonly MemoryCache ProbeCache = new(new MemoryCacheOptions { SizeLimit = 256 });
+
     private CancellationTokenSource _cancellationTokenSource;
     private CommandTask<CommandResult> _commandTask;
     private int _frameSize;
@@ -65,6 +68,14 @@ public class MotionElement(
         {
             _startTime = TimeSpan.FromSeconds(motionElement.StartSeconds ?? 0);
             var holdDuration = TimeSpan.FromSeconds(motionElement.HoldSeconds ?? 0);
+
+            // avoid ffprobe when element starts after this stream
+            if (_startTime >= context.Seek + context.Duration)
+            {
+                IsFinished = true;
+                return;
+            }
+
             ProbeResult probeResult = await ProbeMotionElement(context.FrameSize);
             var overlayDuration = motionElement.EndBehavior switch
             {
@@ -76,7 +87,7 @@ public class MotionElement(
             _endTime = _startTime + overlayDuration;
 
             // already past the time when this is supposed to play; don't do any more work
-            if (_endTime <= context.Seek || _startTime >= context.Seek + context.Duration)
+            if (_endTime <= context.Seek)
             {
                 IsFinished = true;
                 return;
@@ -256,7 +267,7 @@ public class MotionElement(
 
             if (_state is MotionElementState.Holding)
             {
-                return new PreparedElementImage(_motionFrameBitmap, _point, 1.0f, ZIndex, false);
+                return new PreparedElementImage(_motionFrameBitmap, _point, 1.0f, ZIndex, false, IsImmutable: true);
             }
 
             while (true)
@@ -328,6 +339,24 @@ public class MotionElement(
 
     private async Task<ProbeResult> ProbeMotionElement(Resolution frameSize)
     {
+        MotionProbeKey? cacheKey = null;
+        if (!string.IsNullOrWhiteSpace(motionElement.VideoPath))
+        {
+            var fileInfo = new FileInfo(motionElement.VideoPath);
+            if (fileInfo.Exists)
+            {
+                cacheKey = new MotionProbeKey(
+                    motionElement.VideoPath,
+                    fileInfo.LastWriteTimeUtc.Ticks,
+                    fileInfo.Length);
+
+                if (ProbeCache.TryGetValue(cacheKey.Value, out ProbeResult cached))
+                {
+                    return cached;
+                }
+            }
+        }
+
         try
         {
             foreach (string ffprobe in ffprobePath)
@@ -350,10 +379,24 @@ public class MotionElement(
                         };
                     }
 
-                    return new ProbeResult(
+                    var result = new ProbeResult(
                         new Resolution { Width = mediaVersion.Width, Height = mediaVersion.Height },
                         decoder,
                         mediaVersion.Duration);
+
+                    if (cacheKey.HasValue)
+                    {
+                        ProbeCache.Set(
+                            cacheKey.Value,
+                            result,
+                            new MemoryCacheEntryOptions
+                            {
+                                Size = 1,
+                                SlidingExpiration = TimeSpan.FromMinutes(30)
+                            });
+                    }
+
+                    return result;
                 }
             }
         }
@@ -364,6 +407,8 @@ public class MotionElement(
 
         return new ProbeResult(frameSize, Option<string>.None, TimeSpan.Zero);
     }
+
+    private readonly record struct MotionProbeKey(string Path, long LastWriteTimeUtcTicks, long FileLength);
 
     private record ProbeResult(Resolution Size, Option<string> Decoder, TimeSpan Duration);
 }

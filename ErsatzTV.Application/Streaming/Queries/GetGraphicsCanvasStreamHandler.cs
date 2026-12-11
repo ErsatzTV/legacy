@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipelines;
 using CliWrap;
 using ErsatzTV.Core;
@@ -28,6 +29,7 @@ public class GetGraphicsCanvasStreamHandler(
 {
     public async Task<Option<Stream>> Handle(GetGraphicsCanvasStream request, CancellationToken cancellationToken)
     {
+        long setupStart = Stopwatch.GetTimestamp();
         await using TvContext dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         Option<string> maybeFFmpegPath = await dbContext.ConfigElements
@@ -126,21 +128,27 @@ public class GetGraphicsCanvasStreamHandler(
                 Region = request.Region
             };
 
+            double setupMs = Stopwatch.GetElapsedTime(setupStart).TotalMilliseconds;
+            Resolution canvasResolution = context.Region.Match(
+                r => new Resolution { Width = r.Width, Height = r.Height },
+                () => channel.FFmpegProfile.Resolution);
+
             logger.LogDebug(
-                "Streaming graphics canvas for channel {ChannelNumber} item {PlayoutItemId}: offset {Offset}, duration {Duration}, rate {FrameRate}, elements {ElementCount}, region {Region}",
+                "Graphics perf [canvas-start]: ch={ChannelNumber} item={PlayoutItemId} offset={Offset} dur={Duration} rate={FrameRate} size={Width}x{Height} region={Region} elements={ElementCount} setup={SetupMs:F1}ms",
                 channel.Number,
                 playoutItem.Id,
                 request.Offset,
                 finish - now,
                 request.FrameRate.RFrameRate,
+                canvasResolution.Width,
+                canvasResolution.Height,
+                context.Region.Match(r => r.ToString(), () => "full"),
                 context.Elements.Count,
-                context.Region.Match(r => r.ToString(), () => "full frame"));
+                setupMs);
 
             return StartCanvas(
                 await maybeFFmpegPath.IfNoneAsync(string.Empty),
-                context.Region.Match(
-                    r => new Resolution { Width = r.Width, Height = r.Height },
-                    () => channel.FFmpegProfile.Resolution),
+                canvasResolution,
                 request.FrameRate,
                 context,
                 cancellationToken);
@@ -241,6 +249,7 @@ public class GetGraphicsCanvasStreamHandler(
             "-f", "nut", "pipe:1"
         ];
 
+        long muxerStart = Stopwatch.GetTimestamp();
         CommandTask<CommandResult> task = Cli.Wrap(ffmpegPath)
             .WithArguments(arguments)
             .WithStandardInputPipe(PipeSource.FromStream(enginePipe.Reader.AsStream()))
@@ -254,6 +263,16 @@ public class GetGraphicsCanvasStreamHandler(
         _ = task.Task.ContinueWith(
             (t, _) =>
             {
+                double muxerMs = Stopwatch.GetElapsedTime(muxerStart).TotalMilliseconds;
+                logger.LogDebug(
+                    "Graphics perf [canvas-end]: ch={ChannelNumber} offset={Offset} size={Width}x{Height} wall={WallMs:F1}ms status={Status}",
+                    context.ChannelNumber,
+                    context.Seek,
+                    resolution.Width,
+                    resolution.Height,
+                    muxerMs,
+                    t.Status);
+
                 outputPipe.Writer.Complete(t.Exception);
                 cts.Cancel();
                 ffmpegProcess.Dispose();
