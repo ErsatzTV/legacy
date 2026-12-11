@@ -17,7 +17,7 @@
 
     <ItemGroup>
         <PackageReference Include="EFCore.BulkExtensions.MySql" Version="10.0.2" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
         <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.14" />
     </ItemGroup>
 
