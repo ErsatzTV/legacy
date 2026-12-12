@@ -1,6 +1,5 @@
 {
-  "tag": "9.1-8973ab40-develop",
-  "digest": "sha256:dfffeac4b362d16d15fad013adf035808b7c8ec4c3ee56634d648e92983a644c",
-  "sha256sums": "1042a175a1c98d95029374dd29ee519ad1c38d027cf65f76ff72d5d1435d20e0",
-  "last_release": "9.1-1"
+  "tag": "9.1-2",
+  "digest": "sha256:f7fc30865fb2bef7875fe29fe97daaa30fee191921db470578d3cff7f5ab49ba",
+  "sha256sums": "ecaea32deb7052fe2cd0825e512d7c2b09d8a17a51f6f10c7e616d1c1475c072"
 }
