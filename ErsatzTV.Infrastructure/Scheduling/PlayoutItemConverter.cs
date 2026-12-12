@@ -814,15 +814,15 @@ public class PlayoutItemConverter(
                 Reconnect = false,
                 ProbeHint = new Core.Next.ProbeHint
                 {
-                    FormatName = "nut",
+                    FormatName = "image2pipe",
                     Video =
                     [
                         new Core.Next.VideoHint
                         {
-                            Codec = "ffv1",
+                            Codec = "qoi",
                             Width = outputFrameSize.Width,
                             Height = outputFrameSize.Height,
-                            PixFmt = "bgra",
+                            PixFmt = "rgba",
                             StreamIndex = 0,
                             FrameRate = frameRate,
                         }
