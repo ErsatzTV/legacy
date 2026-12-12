@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
       - Previously, 10-bit content was always padded in software
   - VideoToolbox: convert pixel format, pad and overlay using GPU
 - Graphics engine: optimize image and motion element CPU and memory usage
+- Graphics engine: use QOI instead of FFV1 for Next canvas streams
 
 ### Fixed
 - Fix channels stopping early on idle timeout when writing to exFAT/FAT32 drives or skewed filesystem clocks
