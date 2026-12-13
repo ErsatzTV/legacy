@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
+### Added
+- Restore **Allow B-Frames** option on FFmpeg profiles
+  - Enabled by default on new and existing profiles; uncheck for decoders that cannot handle B-frames
 
 ## [26.16.0] - 2026-12-12
 ### Changed

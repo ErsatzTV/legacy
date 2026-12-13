@@ -16,7 +16,7 @@ namespace ErsatzTV.Application.Streaming;
 public class ChannelConfigConverter(IConfigElementRepository configElementRepository, IFileSystem fileSystem)
     : IChannelConfigConverter
 {
-    public static readonly string ChannelConfigVersion = "https://ersatztv.org/channel/version/0.1.5";
+    public static readonly string ChannelConfigVersion = "https://ersatztv.org/channel/version/0.1.9";
 
     public async Task<ChannelConfig> ToNext(
         ChannelViewModel channel,
@@ -107,6 +107,7 @@ public class ChannelConfigConverter(IConfigElementRepository configElementReposi
                 _ => ScalingMode.ScaleAndPad
             },
             Deinterlace = ffmpegProfile.DeinterlaceVideo,
+            BFrames = ffmpegProfile.AllowBFrames,
             Filters = new Filters
             {
                 Tonemap = new TonemapClass

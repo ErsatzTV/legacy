@@ -187,6 +187,14 @@
                 </div>
                 <MudCheckBox @bind-Value="@_model.DeinterlaceVideo" For="@(() => _model.DeinterlaceVideo)" Dense="true"/>
             </MudStack>
+            <MudStack Row="true" Breakpoint="Breakpoint.SmAndDown" Class="form-field-stack gap-md-8 mb-5">
+                <div class="d-flex">
+                    <MudText>Allow B-Frames</MudText>
+                </div>
+                <MudCheckBox @bind-Value="@_model.AllowBFrames" For="@(() => _model.AllowBFrames)" Dense="true">
+                    <MudText Typo="Typo.caption" Style="font-weight: normal">Uncheck for decoders that cannot handle B-frames. QSV HEVC still emits low-delay B-slices; use H.264 if a decoder rejects them.</MudText>
+                </MudCheckBox>
+            </MudStack>
         }
         else
         {
