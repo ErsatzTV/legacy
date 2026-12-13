@@ -68,7 +68,7 @@ public class ChannelConfigConverterTests
         VideoFormat: FFmpegProfileVideoFormat.H264,
         VideoProfile: null!,
         VideoPreset: null!,
-        AllowBFrames: false,
+        AllowBFrames: true,
         BitDepth: FFmpegProfileBitDepth.EightBit,
         VideoBitrate: 2000,
         VideoBufferSize: 4000,
@@ -131,6 +131,15 @@ public class ChannelConfigConverterTests
         config.Normalization.Audio.Mode.ShouldBe(StreamMode.Transcode);
         config.Normalization.Audio.NormalizeLoudness.ShouldBe(true);
         config.Normalization.Video.Mode.ShouldBe(StreamMode.Transcode);
+        config.Normalization.Video.BFrames.ShouldBe(true);
+    }
+
+    [Test]
+    public async Task Disabling_b_frames_should_set_b_frames_false()
+    {
+        ChannelConfig config = await Convert(Profile with { AllowBFrames = false });
+
+        config.Normalization.Video.BFrames.ShouldBe(false);
     }
 
     [Test]

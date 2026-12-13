@@ -327,6 +327,16 @@ namespace ErsatzTV.Core.Next.Config
         public long? AmfDevice { get; set; }
 
         /// <summary>
+        /// Allow B-frames when encoding. Default `true` (encoder default). Set to `false` for
+        /// decoders that cannot handle B-frames. Copied video keeps the source's B-frames. QSV HEVC
+        /// still emits low-delay B-slices (no reordering); use H.264 for decoders that reject
+        /// B-slices.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("b_frames")]
+        public bool? BFrames { get; set; }
+
+        /// <summary>
         /// Bit depth, `8` or `10`. `mpeg2video` always uses 8.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -541,6 +551,12 @@ namespace ErsatzTV.Core.Next.Config
         /// </summary>
         [JsonPropertyName("yadif_cuda")]
         public YadifCudaClass? YadifCuda { get; set; }
+
+        /// <summary>
+        /// Options for the `yadif_videotoolbox` filter, used for VideoToolbox deinterlacing.
+        /// </summary>
+        [JsonPropertyName("yadif_videotoolbox")]
+        public YadifVideotoolboxClass? YadifVideotoolbox { get; set; }
     }
 
     public partial class BwdifClass
@@ -657,6 +673,16 @@ namespace ErsatzTV.Core.Next.Config
         /// <summary>
         /// Value for the `yadif_cuda` `mode` option. Allowed characters: a-z, 0-9, `_`, `.`, `+`,
         /// `-`.
+        /// </summary>
+        [JsonPropertyName("mode")]
+        public string? Mode { get; set; }
+    }
+
+    public partial class YadifVideotoolboxClass
+    {
+        /// <summary>
+        /// Value for the `yadif_videotoolbox` `mode` option. Allowed characters: a-z, 0-9, `_`, `.`,
+        /// `+`, `-`.
         /// </summary>
         [JsonPropertyName("mode")]
         public string? Mode { get; set; }
