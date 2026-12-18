@@ -166,7 +166,7 @@ public class BlockPlayoutFillerBuilder(
             TimeSpan remaining = blockDuration - totalItemDuration;
 
             // find applicable deco
-            foreach (Deco deco in GetDecoFor(referenceData, blockStart))
+            foreach (Deco deco in GetDecoFor(referenceData, blockStart, d => d.BreakContentMode))
             {
                 if (deco.BreakContent.Count == 0)
                 {
@@ -334,7 +334,7 @@ public class BlockPlayoutFillerBuilder(
             }
 
             // find applicable deco
-            foreach (Deco deco in GetDecoFor(referenceData, start))
+            foreach (Deco deco in GetDecoFor(referenceData, start, d => d.DefaultFillerMode))
             {
                 if (!HasDefaultFiller(deco))
                 {
@@ -511,7 +511,10 @@ public class BlockPlayoutFillerBuilder(
         return enumerator;
     }
 
-    private static Option<Deco> GetDecoFor(PlayoutReferenceData referenceData, DateTimeOffset start)
+    internal static Option<Deco> GetDecoFor(
+        PlayoutReferenceData referenceData,
+        DateTimeOffset start,
+        Func<Deco, DecoMode> getMode)
     {
         Option<PlayoutTemplate> maybeTemplate =
             AlternateScheduleSelector.GetScheduleForDate(referenceData.PlayoutTemplates, start);
@@ -521,10 +524,10 @@ public class BlockPlayoutFillerBuilder(
             {
                 foreach (DecoTemplateItem decoTemplateItem in template.DecoTemplate.Items)
                 {
-                    if (decoTemplateItem.StartTime <= start.TimeOfDay && decoTemplateItem.EndTime == TimeSpan.Zero ||
-                        decoTemplateItem.EndTime > start.TimeOfDay)
+                    if (decoTemplateItem.StartTime <= start.TimeOfDay &&
+                        (decoTemplateItem.EndTime == TimeSpan.Zero || decoTemplateItem.EndTime > start.TimeOfDay))
                     {
-                        switch (decoTemplateItem.Deco.DefaultFillerMode)
+                        switch (getMode(decoTemplateItem.Deco))
                         {
                             case DecoMode.Inherit:
                                 return referenceData.Deco;
