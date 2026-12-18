@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using ErsatzTV.Core.Domain;
+using ErsatzTV.Core.Domain.Filler;
 using ErsatzTV.Core.Domain.Scheduling;
 using Newtonsoft.Json;
 using Serilog;
@@ -85,6 +86,9 @@ internal static class BlockPlayoutChangeDetection
             }
         }
 
+        // the earliest block that is rescheduled so far; every block after it is rescheduled too
+        DateTimeOffset? earliestUpdate = earliestBlocks.Count > 0 ? earliestBlocks.Values.Min() : null;
+
         // process in sorted order to simplify checks
         foreach (EffectiveBlock effectiveBlock in blocksToSchedule.OrderBy(b => b.Start))
         {
@@ -107,11 +111,27 @@ internal static class BlockPlayoutChangeDetection
                 {
                     earliestBlocks[effectiveBlock.Block.Id] = effectiveBlock.Start;
                 }
+
+                if (earliestUpdate is null || effectiveBlock.Start < earliestUpdate)
+                {
+                    earliestUpdate = effectiveBlock.Start;
+                }
             }
             // if id is present, the block has been modified earlier, so this effective block also needs to update
             else if (earliestBlocks.ContainsKey(effectiveBlock.Block.Id))
             {
                 updatedBlocks.Add(effectiveBlock);
+            }
+            // an earlier block is rescheduled, and may now finish later than it did (AfterDurationEnd), so this
+            // block must be rescheduled after it; keeping its old items would overlap the rescheduled block
+            else if (earliestUpdate is not null && effectiveBlock.Start > earliestUpdate)
+            {
+                updatedBlocks.Add(effectiveBlock);
+
+                if (!earliestEffectiveBlocks.ContainsKey(effectiveBlock.BlockKey))
+                {
+                    earliestEffectiveBlocks[effectiveBlock.BlockKey] = effectiveBlock.Start;
+                }
             }
         }
 
@@ -130,6 +150,14 @@ internal static class BlockPlayoutChangeDetection
         {
             if (!itemBlockKeys.TryGetValue(item, out BlockKey blockKey))
             {
+                // default filler fills the gaps between items; everything from the earliest rescheduled
+                // block on is laid out again, so its old filler would overlap the new items
+                if (item.FillerKind is FillerKind.DecoDefault && earliestUpdate is not null &&
+                    item.StartOffset >= earliestUpdate)
+                {
+                    updatedItemIds.Add(item.Id);
+                }
+
                 continue;
             }
 
@@ -146,7 +174,8 @@ internal static class BlockPlayoutChangeDetection
         }
 
         var itemsToRemove = playoutItems.Filter(i => updatedItemIds.Contains(i.Id)).ToList();
-        return Tuple(updatedBlocks.ToList(), itemsToRemove);
+        // the builder schedules these in order, carrying the current time from one block to the next
+        return Tuple(updatedBlocks.OrderBy(b => b.Start).ToList(), itemsToRemove);
     }
 
     public static void RemoveItemAndHistory(
