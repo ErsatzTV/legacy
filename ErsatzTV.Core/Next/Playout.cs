@@ -252,6 +252,9 @@ namespace ErsatzTV.Core.Next
     /// A live stream pulled from an RTSP server (e.g. an IP camera). Always treated as live: it
     /// is never seeked and cannot work ahead.
     ///
+    /// A live stream pulled from an RTMP or RTMPS server. Always treated as live: it is never
+    /// seeked and cannot work ahead.
+    ///
     /// An external command whose stdout is an MPEG-TS stream, proxied to ffmpeg over loopback
     /// HTTP.
     ///
@@ -329,6 +332,8 @@ namespace ErsatzTV.Core.Next
         ///
         /// Selects an RTSP source.
         ///
+        /// Selects an RTMP source.
+        ///
         /// Selects a command that writes MPEG-TS to stdout.
         ///
         /// Selects a dynamic source, resolved over HTTP when the item plays.
@@ -381,6 +386,8 @@ namespace ErsatzTV.Core.Next
         /// <summary>
         /// Socket timeout in microseconds.
         ///
+        /// Socket I/O timeout in microseconds.
+        ///
         /// Request timeout in microseconds. Defaults to 10 seconds. With retry enabled, each
         /// attempt's timeout is the smaller of this and the retry budget left.
         /// </summary>
@@ -391,6 +398,8 @@ namespace ErsatzTV.Core.Next
         /// URI template, e.g. "https://example.com/file.mkv?token={{MY_SECRET}}".
         ///
         /// RTSP URI template, e.g. "rtsp://user:{{PASSWORD}}@camera.lan:554/stream".
+        ///
+        /// RTMP or RTMPS URI template, e.g. "rtmp://server.lan:1935/live/{{STREAM_KEY}}".
         ///
         /// URI template for the resolver endpoint, e.g.
         /// "http://localhost:8409/fallback?channel=5&amp;token={{MY_SECRET}}". Must respond with a JSON
@@ -731,6 +740,9 @@ namespace ErsatzTV.Core.Next
     /// A live stream pulled from an RTSP server (e.g. an IP camera). Always treated as live: it
     /// is never seeked and cannot work ahead.
     ///
+    /// A live stream pulled from an RTMP or RTMPS server. Always treated as live: it is never
+    /// seeked and cannot work ahead.
+    ///
     /// An external command whose stdout is an MPEG-TS stream, proxied to ffmpeg over loopback
     /// HTTP.
     ///
@@ -808,6 +820,8 @@ namespace ErsatzTV.Core.Next
         ///
         /// Selects an RTSP source.
         ///
+        /// Selects an RTMP source.
+        ///
         /// Selects a command that writes MPEG-TS to stdout.
         ///
         /// Selects a dynamic source, resolved over HTTP when the item plays.
@@ -860,6 +874,8 @@ namespace ErsatzTV.Core.Next
         /// <summary>
         /// Socket timeout in microseconds.
         ///
+        /// Socket I/O timeout in microseconds.
+        ///
         /// Request timeout in microseconds. Defaults to 10 seconds. With retry enabled, each
         /// attempt's timeout is the smaller of this and the retry budget left.
         /// </summary>
@@ -870,6 +886,8 @@ namespace ErsatzTV.Core.Next
         /// URI template, e.g. "https://example.com/file.mkv?token={{MY_SECRET}}".
         ///
         /// RTSP URI template, e.g. "rtsp://user:{{PASSWORD}}@camera.lan:554/stream".
+        ///
+        /// RTMP or RTMPS URI template, e.g. "rtmp://server.lan:1935/live/{{STREAM_KEY}}".
         ///
         /// URI template for the resolver endpoint, e.g.
         /// "http://localhost:8409/fallback?channel=5&amp;token={{MY_SECRET}}". Must respond with a JSON
@@ -991,7 +1009,7 @@ namespace ErsatzTV.Core.Next
     /// </summary>
     public enum GraphicsLocation { BottomCenter, BottomLeft, BottomRight, Center, CenterLeft, CenterRight, TopCenter, TopLeft, TopRight };
 
-    public enum SourceType { Dynamic, Http, Lavfi, Local, Rtsp, Script };
+    public enum SourceType { Dynamic, Http, Lavfi, Local, Rtmp, Rtsp, Script };
 
     /// <summary>
     /// Reference clock used to position cycles.
@@ -1215,6 +1233,8 @@ namespace ErsatzTV.Core.Next
                     return SourceType.Lavfi;
                 case "local":
                     return SourceType.Local;
+                case "rtmp":
+                    return SourceType.Rtmp;
                 case "rtsp":
                     return SourceType.Rtsp;
                 case "script":
@@ -1238,6 +1258,9 @@ namespace ErsatzTV.Core.Next
                     return;
                 case SourceType.Local:
                     JsonSerializer.Serialize(writer, "local", options);
+                    return;
+                case SourceType.Rtmp:
+                    JsonSerializer.Serialize(writer, "rtmp", options);
                     return;
                 case SourceType.Rtsp:
                     JsonSerializer.Serialize(writer, "rtsp", options);

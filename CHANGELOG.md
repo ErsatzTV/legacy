@@ -7,6 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Restore **Allow B-Frames** option on FFmpeg profiles
   - Enabled by default on new and existing profiles; uncheck for decoders that cannot handle B-frames
+- Support stock FFmpeg `9.1` with conservative compatibility fallbacks
+  - Other FFmpeg versions and downstream builds are best-effort; ErsatzTV-ffmpeg remains recommended
+  - Channels log a startup warning when using a build without full ErsatzTV capabilities
+
+### Changed
+- Use ErsatzTV-ffmpeg `9.1-398c7356-develop` (newer than `9.1-2`) in docker images, Windows packages and macOS packages
+  - Fix high RAM and VRAM usage during transcodes with loudness normalization
+- Fall back to software video encoding when FFmpeg lacks the selected hardware encoder
+- Fail items with a named error when FFmpeg lacks a required encoder, decoder, or filter
+- QSV: transcode MPEG-2 in software when hardware MPEG-2 decode is unavailable
+  - Applies on both stock and ErsatzTV-ffmpeg builds to avoid failures on repeated-field sources
+  - 1080i to 1080p software transcoding can fall below realtime on low-power Intel CPUs; use ErsatzTV-ffmpeg or target 720p
+
+### Fixed
+- QSV: fix audio truncation and missing audio on short clips with loudness normalization
+- Fix full-range watermarks shifting contrast on SDR video with hardware overlays
+- NVIDIA: fix overlays failing on full-range video decoded in hardware
+- VideoToolbox: fix crushed blacks and clipped highlights from full-range sources
+  - Full-range SDR sources decode in software
 
 ## [26.16.0] - 2026-12-12
 ### Changed

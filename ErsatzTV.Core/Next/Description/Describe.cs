@@ -197,9 +197,9 @@ namespace ErsatzTV.Core.Next.Description
     public partial class RuntimeCapability
     {
         /// <summary>
-        /// One entry per probe of every accel this build can probe here, selected or not. VAAPI
-        /// appears
-        /// once per render node and driver; the others once. `configured` marks the config's entry.
+        /// Hardware capabilities probed per accel on this host, selected or not; FFmpeg
+        /// compatibility restrictions are reported in `ffmpeg.limitations`. VAAPI appears once per
+        /// render node and driver; the others once. `configured` marks the config's entry.
         /// </summary>
         [JsonPropertyName("accels")]
         public List<AccelRuntime> Accels { get; set; }
@@ -313,13 +313,39 @@ namespace ErsatzTV.Core.Next.Description
         public List<string> Hwaccels { get; set; }
 
         /// <summary>
+        /// Sorted, unique limitation keys applied beyond `accels`. Empty when `profile` is `full`;
+        /// consumers must tolerate unknown keys.
+        /// </summary>
+        [JsonPropertyName("limitations")]
+        public List<string> Limitations { get; set; }
+
+        /// <summary>
         /// Path from the channel config, or `ffmpeg` (found on `PATH`) when it sets none.
         /// </summary>
         [JsonPropertyName("path")]
         public string Path { get; set; }
 
         /// <summary>
-        /// Version from `ffmpeg -version`, e.g. `n8.1.2-etv.4`, or `null` when it couldn't be read.
+        /// Compatibility profile based on this build's reported capabilities, independent of
+        /// `recommended_version`.
+        /// </summary>
+        [JsonPropertyName("profile")]
+        public FfmpegProfile Profile { get; set; }
+
+        /// <summary>
+        /// Release page URL for `recommended_version`.
+        /// </summary>
+        [JsonPropertyName("recommended_url")]
+        public string RecommendedUrl { get; set; }
+
+        /// <summary>
+        /// Recommended ErsatzTV-ffmpeg release tag for this Next build, e.g. `9.1-2`.
+        /// </summary>
+        [JsonPropertyName("recommended_version")]
+        public string RecommendedVersion { get; set; }
+
+        /// <summary>
+        /// Version from `ffmpeg -version`, e.g. `n9.1-etv.2`, or `null` when it couldn't be read.
         /// </summary>
         [JsonPropertyName("version")]
         public string? Version { get; set; }
@@ -376,6 +402,14 @@ namespace ErsatzTV.Core.Next.Description
     /// </summary>
     public enum AccelStatus { Available, FfmpegMissing, ProbeFailed, Skipped, Timeout };
 
+    /// <summary>
+    /// Compatibility profile based on this build's reported capabilities, independent of
+    /// `recommended_version`.
+    ///
+    /// Compatibility profile for the probed ffmpeg build.
+    /// </summary>
+    public enum FfmpegProfile { Conservative, Full, Partial };
+
     public partial class Describe
     {
         public static Describe FromJson(string json) => JsonSerializer.Deserialize<Describe>(json, ErsatzTV.Core.Next.Description.Converter.Settings);
@@ -393,6 +427,7 @@ namespace ErsatzTV.Core.Next.Description
             Converters =
             {
                 AccelStatusConverter.Singleton,
+                FfmpegProfileConverter.Singleton,
                 new DateOnlyConverter(),
                 new TimeOnlyConverter(),
                 IsoDateTimeOffsetConverter.Singleton
@@ -447,6 +482,45 @@ namespace ErsatzTV.Core.Next.Description
         }
 
         public static readonly AccelStatusConverter Singleton = new AccelStatusConverter();
+    }
+
+    internal class FfmpegProfileConverter : JsonConverter<FfmpegProfile>
+    {
+        public override bool CanConvert(Type t) => t == typeof(FfmpegProfile);
+
+        public override FfmpegProfile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var value = reader.GetString();
+            switch (value)
+            {
+                case "conservative":
+                    return FfmpegProfile.Conservative;
+                case "full":
+                    return FfmpegProfile.Full;
+                case "partial":
+                    return FfmpegProfile.Partial;
+            }
+            throw new Exception("Cannot unmarshal type FfmpegProfile");
+        }
+
+        public override void Write(Utf8JsonWriter writer, FfmpegProfile value, JsonSerializerOptions options)
+        {
+            switch (value)
+            {
+                case FfmpegProfile.Conservative:
+                    JsonSerializer.Serialize(writer, "conservative", options);
+                    return;
+                case FfmpegProfile.Full:
+                    JsonSerializer.Serialize(writer, "full", options);
+                    return;
+                case FfmpegProfile.Partial:
+                    JsonSerializer.Serialize(writer, "partial", options);
+                    return;
+            }
+            throw new Exception("Cannot marshal type FfmpegProfile");
+        }
+
+        public static readonly FfmpegProfileConverter Singleton = new FfmpegProfileConverter();
     }
     
     public class DateOnlyConverter : JsonConverter<DateOnly>
