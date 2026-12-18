@@ -329,8 +329,9 @@ namespace ErsatzTV.Core.Next.Config
         /// <summary>
         /// Allow B-frames when encoding. Default `true` (encoder default). Set to `false` for
         /// decoders that cannot handle B-frames. Copied video keeps the source's B-frames. QSV HEVC
-        /// still emits low-delay B-slices (no reordering); use H.264 for decoders that reject
-        /// B-slices.
+        /// and Intel VAAPI HEVC still emit low-delay B-slices (no reordering); use H.264 for
+        /// decoders
+        /// that reject B-slices.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("b_frames")]
