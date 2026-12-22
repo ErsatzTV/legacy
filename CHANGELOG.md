@@ -11,8 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - ErsatzTV-ffmpeg remains recommended; other builds are best-effort
 
 ### Changed
-- Use ErsatzTV-ffmpeg `9.1-398c7356-develop` in docker images, Windows packages and macOS packages
+- Use ErsatzTV-ffmpeg `9.1-14a8188a-develop` in docker images, Windows packages and macOS packages
   - Fix high RAM and VRAM usage during transcodes with loudness normalization
+  - Fix live HLS remote streams freezing on the first frame or producing no output
 - Fall back to software encoding when FFmpeg lacks the selected hardware encoder
 - Fail items cleanly when FFmpeg lacks a required codec or filter
 - QSV: transcode MPEG-2 in software when hardware decode is unavailable
