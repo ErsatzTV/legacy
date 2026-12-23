@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - NVIDIA: fix overlays failing on full-range video decoded in hardware
 - VideoToolbox: fix crushed blacks and clipped highlights from full-range sources
   - Full-range SDR sources decode in software
+- Fix block playout items overlapping after a collection used by an earlier block changes
+  - Blocks after a rescheduled block are now rescheduled too, along with the default filler between them
 - Block playouts:
   - Fix default filler using a deco template item before its start time
   - Fix break content using the deco's default filler mode instead of its break content mode

@@ -1,4 +1,5 @@
 using ErsatzTV.Core.Domain;
+using ErsatzTV.Core.Domain.Filler;
 using ErsatzTV.Core.Domain.Scheduling;
 using ErsatzTV.Core.Scheduling;
 using ErsatzTV.Core.Scheduling.BlockScheduling;
@@ -146,6 +147,219 @@ public static class BlockPlayoutChangeDetectionTests
             result.Item2.Count.ShouldBe(0);
         }
 
+        [Test]
+        public void Should_Reschedule_Following_Blocks_When_A_Collection_Changes()
+        {
+            // A collection change reschedules its block. With StopScheduling = AfterDurationEnd, the
+            // rescheduled block can now run past its end, so the different block after it must be
+            // rescheduled too; otherwise that block keeps its old items and the two overlap.
+            // The block before the change is untouched.
+
+            DateTimeOffset dateUpdated = DateTimeOffset.Now;
+            List<Block> blocks = Blocks(dateUpdated);
+            var template = new Template { Id = 1, DateUpdated = dateUpdated.UtcDateTime };
+            var playoutTemplate = new PlayoutTemplate { Id = 10, DateUpdated = dateUpdated.UtcDateTime };
+
+            Block blockA = blocks[0];
+            Block blockB = blocks[1];
+            Block blockC = blocks[2];
+            var blockKeyA = new BlockKey(blockA, template, playoutTemplate);
+            var blockKeyB = new BlockKey(blockB, template, playoutTemplate);
+            var blockKeyC = new BlockKey(blockC, template, playoutTemplate);
+            var collectionKeyA = CollectionKey.ForBlockItem(blockA.Items.Head());
+            var collectionKeyB = CollectionKey.ForBlockItem(blockB.Items.Head());
+            var collectionKeyC = CollectionKey.ForBlockItem(blockC.Items.Head());
+
+            DateTimeOffset day = GetLocalDate(2024, 1, 17);
+            // 8am C (unchanged), 9am A (collection changed), 9:30am B (unchanged)
+            PlayoutItem itemC = PlayoutItem(blockKeyC, collectionKeyC, day.AddHours(8), 1);
+            PlayoutItem itemA = PlayoutItem(blockKeyA, collectionKeyA, day.AddHours(9), 2);
+            PlayoutItem itemB = PlayoutItem(blockKeyB, collectionKeyB, day.AddHours(9).AddMinutes(30), 3);
+
+            List<PlayoutItem> playoutItems = [itemC, itemA, itemB];
+            Dictionary<PlayoutItem, BlockKey> itemBlockKeys =
+                new()
+                {
+                    { itemC, blockKeyC },
+                    { itemA, blockKeyA },
+                    { itemB, blockKeyB }
+                };
+
+            var effectiveC = new EffectiveBlock(blockC, blockKeyC, day.AddHours(8), 1);
+            var effectiveA = new EffectiveBlock(blockA, blockKeyA, day.AddHours(9), 2);
+            var effectiveB = new EffectiveBlock(blockB, blockKeyB, day.AddHours(9).AddMinutes(30), 3);
+            List<EffectiveBlock> effectiveBlocks = [effectiveC, effectiveA, effectiveB];
+
+            Map<CollectionKey, string> collectionEtags = LanguageExt.Map<CollectionKey, string>.Empty;
+            collectionEtags = collectionEtags.Add(collectionKeyA, "changed");
+            collectionEtags = collectionEtags.Add(collectionKeyB, JsonConvert.SerializeObject(collectionKeyB));
+            collectionEtags = collectionEtags.Add(collectionKeyC, JsonConvert.SerializeObject(collectionKeyC));
+
+            Tuple<List<EffectiveBlock>, List<PlayoutItem>> result = BlockPlayoutChangeDetection.FindUpdatedItems(
+                day,
+                playoutItems,
+                itemBlockKeys,
+                effectiveBlocks,
+                collectionEtags);
+
+            // A and the block after it are rescheduled, in start order; C is not
+            result.Item1.ShouldBe([effectiveA, effectiveB]);
+
+            // A's and B's old items are removed; C's is kept
+            result.Item2.Select(i => i.Id).OrderBy(id => id).ShouldBe([2, 3]);
+        }
+
+        [Test]
+        public void Should_Remove_Default_Filler_After_A_Rescheduled_Block()
+        {
+            // Default (deco) filler fills the gaps between items and has no block key. Once the
+            // blocks after a change are rescheduled, the gaps move, so the old filler after the
+            // earliest rescheduled block must go (the builder fills the new gaps); filler before
+            // it stays.
+
+            DateTimeOffset dateUpdated = DateTimeOffset.Now;
+            List<Block> blocks = Blocks(dateUpdated);
+            var template = new Template { Id = 1, DateUpdated = dateUpdated.UtcDateTime };
+            var playoutTemplate = new PlayoutTemplate { Id = 10, DateUpdated = dateUpdated.UtcDateTime };
+
+            Block blockA = blocks[0];
+            Block blockB = blocks[1];
+            Block blockC = blocks[2];
+            var blockKeyA = new BlockKey(blockA, template, playoutTemplate);
+            var blockKeyB = new BlockKey(blockB, template, playoutTemplate);
+            var blockKeyC = new BlockKey(blockC, template, playoutTemplate);
+            var collectionKeyA = CollectionKey.ForBlockItem(blockA.Items.Head());
+            var collectionKeyB = CollectionKey.ForBlockItem(blockB.Items.Head());
+            var collectionKeyC = CollectionKey.ForBlockItem(blockC.Items.Head());
+
+            DateTimeOffset day = GetLocalDate(2024, 1, 17);
+            // 8am C (unchanged), 9am A (collection changed), 9:30am B (unchanged); each 20 minutes,
+            // with default filler in the gaps after C (8:20) and after A (9:20) and B (9:50)
+            PlayoutItem itemC = PlayoutItem(blockKeyC, collectionKeyC, day.AddHours(8), 1);
+            PlayoutItem itemA = PlayoutItem(blockKeyA, collectionKeyA, day.AddHours(9), 2);
+            PlayoutItem itemB = PlayoutItem(blockKeyB, collectionKeyB, day.AddHours(9).AddMinutes(30), 3);
+            PlayoutItem fillerAfterC = DefaultFiller(day.AddHours(8).AddMinutes(20), 4);
+            PlayoutItem fillerAfterA = DefaultFiller(day.AddHours(9).AddMinutes(20), 5);
+            PlayoutItem fillerAfterB = DefaultFiller(day.AddHours(9).AddMinutes(50), 6);
+
+            List<PlayoutItem> playoutItems = [itemC, fillerAfterC, itemA, fillerAfterA, itemB, fillerAfterB];
+            Dictionary<PlayoutItem, BlockKey> itemBlockKeys =
+                new()
+                {
+                    { itemC, blockKeyC },
+                    { itemA, blockKeyA },
+                    { itemB, blockKeyB }
+                };
+
+            List<EffectiveBlock> effectiveBlocks =
+            [
+                new(blockC, blockKeyC, day.AddHours(8), 1),
+                new(blockA, blockKeyA, day.AddHours(9), 2),
+                new(blockB, blockKeyB, day.AddHours(9).AddMinutes(30), 3)
+            ];
+
+            Map<CollectionKey, string> collectionEtags = LanguageExt.Map<CollectionKey, string>.Empty;
+            collectionEtags = collectionEtags.Add(collectionKeyA, "changed");
+            collectionEtags = collectionEtags.Add(collectionKeyB, JsonConvert.SerializeObject(collectionKeyB));
+            collectionEtags = collectionEtags.Add(collectionKeyC, JsonConvert.SerializeObject(collectionKeyC));
+
+            Tuple<List<EffectiveBlock>, List<PlayoutItem>> result = BlockPlayoutChangeDetection.FindUpdatedItems(
+                day,
+                playoutItems,
+                itemBlockKeys,
+                effectiveBlocks,
+                collectionEtags);
+
+            // A, B and the filler after A and B are removed; C and the filler after C are kept
+            result.Item2.Select(i => i.Id).OrderBy(id => id).ShouldBe([2, 3, 5, 6]);
+        }
+
+        [Test]
+        public void Should_Keep_Default_Filler_When_Nothing_Is_Rescheduled()
+        {
+            DateTimeOffset dateUpdated = DateTimeOffset.Now;
+            List<Block> blocks = Blocks(dateUpdated);
+            var template = new Template { Id = 1, DateUpdated = dateUpdated.UtcDateTime };
+            var playoutTemplate = new PlayoutTemplate { Id = 10, DateUpdated = dateUpdated.UtcDateTime };
+
+            Block blockA = blocks[0];
+            var blockKeyA = new BlockKey(blockA, template, playoutTemplate);
+            var collectionKeyA = CollectionKey.ForBlockItem(blockA.Items.Head());
+
+            DateTimeOffset day = GetLocalDate(2024, 1, 17);
+            PlayoutItem itemA = PlayoutItem(blockKeyA, collectionKeyA, day.AddHours(9), 1);
+            PlayoutItem filler = DefaultFiller(day.AddHours(9).AddMinutes(20), 2);
+
+            List<PlayoutItem> playoutItems = [itemA, filler];
+            Dictionary<PlayoutItem, BlockKey> itemBlockKeys = new() { { itemA, blockKeyA } };
+            List<EffectiveBlock> effectiveBlocks = [new(blockA, blockKeyA, day.AddHours(9), 1)];
+
+            Map<CollectionKey, string> collectionEtags = LanguageExt.Map<CollectionKey, string>.Empty;
+            collectionEtags = collectionEtags.Add(collectionKeyA, JsonConvert.SerializeObject(collectionKeyA));
+
+            Tuple<List<EffectiveBlock>, List<PlayoutItem>> result = BlockPlayoutChangeDetection.FindUpdatedItems(
+                day,
+                playoutItems,
+                itemBlockKeys,
+                effectiveBlocks,
+                collectionEtags);
+
+            result.Item1.Count.ShouldBe(0);
+            result.Item2.Count.ShouldBe(0);
+        }
+
+        [Test]
+        public void Should_Return_Blocks_To_Schedule_In_Start_Order()
+        {
+            // The builder schedules the returned blocks in the order given, carrying the current
+            // time from one to the next, so they must come back in start order. Here the later
+            // block is found first (its collection changed) and the earlier one second (its block
+            // key is new, e.g. the template was edited).
+
+            DateTimeOffset dateUpdated = DateTimeOffset.Now;
+            List<Block> blocks = Blocks(dateUpdated);
+            var template = new Template { Id = 1, DateUpdated = dateUpdated.UtcDateTime };
+            var playoutTemplate = new PlayoutTemplate { Id = 10, DateUpdated = dateUpdated.UtcDateTime };
+            var editedTemplate = new PlayoutTemplate { Id = 10, DateUpdated = dateUpdated.UtcDateTime.AddMinutes(1) };
+
+            Block blockA = blocks[0];
+            Block blockB = blocks[1];
+            var oldKeyA = new BlockKey(blockA, template, playoutTemplate);
+            var newKeyA = new BlockKey(blockA, template, editedTemplate);
+            var blockKeyB = new BlockKey(blockB, template, playoutTemplate);
+            var collectionKeyA = CollectionKey.ForBlockItem(blockA.Items.Head());
+            var collectionKeyB = CollectionKey.ForBlockItem(blockB.Items.Head());
+
+            DateTimeOffset day = GetLocalDate(2024, 1, 17);
+            PlayoutItem itemA = PlayoutItem(oldKeyA, collectionKeyA, day.AddHours(9), 1);
+            PlayoutItem itemB = PlayoutItem(blockKeyB, collectionKeyB, day.AddHours(13), 2);
+
+            List<PlayoutItem> playoutItems = [itemA, itemB];
+            Dictionary<PlayoutItem, BlockKey> itemBlockKeys =
+                new()
+                {
+                    { itemA, oldKeyA },
+                    { itemB, blockKeyB }
+                };
+
+            var effectiveA = new EffectiveBlock(blockA, newKeyA, day.AddHours(9), 1);
+            var effectiveB = new EffectiveBlock(blockB, blockKeyB, day.AddHours(13), 2);
+            List<EffectiveBlock> effectiveBlocks = [effectiveA, effectiveB];
+
+            Map<CollectionKey, string> collectionEtags = LanguageExt.Map<CollectionKey, string>.Empty;
+            collectionEtags = collectionEtags.Add(collectionKeyA, JsonConvert.SerializeObject(collectionKeyA));
+            collectionEtags = collectionEtags.Add(collectionKeyB, "changed");
+
+            Tuple<List<EffectiveBlock>, List<PlayoutItem>> result = BlockPlayoutChangeDetection.FindUpdatedItems(
+                day,
+                playoutItems,
+                itemBlockKeys,
+                effectiveBlocks,
+                collectionEtags);
+
+            result.Item1.ShouldBe([effectiveA, effectiveB]);
+        }
+
         private static List<Block> Blocks(DateTimeOffset dateUpdated)
         {
             List<Block> blocks =
@@ -217,14 +431,28 @@ public static class BlockPlayoutChangeDetectionTests
             return blocks;
         }
 
-        private static PlayoutItem PlayoutItem(BlockKey blockKey, CollectionKey collectionKey, DateTimeOffset start) =>
+        private static PlayoutItem PlayoutItem(
+            BlockKey blockKey,
+            CollectionKey collectionKey,
+            DateTimeOffset start,
+            int id = 0) =>
             new()
             {
+                Id = id,
                 Start = start.UtcDateTime,
                 Finish = start.UtcDateTime.AddMinutes(20),
                 BlockKey = JsonConvert.SerializeObject(blockKey),
                 CollectionKey = JsonConvert.SerializeObject(collectionKey),
                 CollectionEtag = JsonConvert.SerializeObject(collectionKey)
+            };
+
+        private static PlayoutItem DefaultFiller(DateTimeOffset start, int id) =>
+            new()
+            {
+                Id = id,
+                Start = start.UtcDateTime,
+                Finish = start.UtcDateTime.AddMinutes(5),
+                FillerKind = FillerKind.DecoDefault
             };
 
         private static DateTimeOffset GetLocalDate(int year, int month, int day) =>
