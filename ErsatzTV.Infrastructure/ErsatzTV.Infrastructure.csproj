@@ -35,7 +35,7 @@
         <PackageReference Include="Refit.Newtonsoft.Json" Version="17.1.0" />
         <PackageReference Include="Refit.Xml" Version="17.1.0" />
         <PackageReference Include="RichTextKit.Stbear" Version="0.4.167.3" />
-        <PackageReference Include="Scriban.Signed" Version="7.6.1" />
+        <PackageReference Include="Scriban.Signed" Version="7.7.0" />
         <PackageReference Include="SkiaSharp" Version="4.159.0" />
         <PackageReference Include="TagLibSharp" Version="2.3.0" />
         <PackageReference Include="TimeZoneConverter" Version="8.0.1" />

@@ -1,5 +1,5 @@
 ﻿# keep equal to .github/ffmpeg.json (.github/scripts/ffmpeg-pin.sh check)
-ARG FFMPEG_IMAGE=ghcr.io/ersatztv/ersatztv-ffmpeg-develop:9.1-14a8188a-develop@sha256:a3ad3c668b473e144d116929b06327b9caa9bb14da9e09ff87dd331efd7c80ed
+ARG FFMPEG_IMAGE=ghcr.io/ersatztv/ersatztv-ffmpeg:9.1-3@sha256:442ec30dbebeb828e84ff8a279b27ac68900e46194ba2f383fd92be0b9e951ed
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.13-noble-arm64v8@sha256:3a05e37c371f358d2b5cb9687d9992171b34b8c9146c283bef865bdbd2c53c55 AS dotnet-runtime
 
